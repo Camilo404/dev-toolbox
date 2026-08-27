@@ -8,9 +8,14 @@ Recursos gráficos para las fichas de Edge Add-ons y Firefox Add-ons.
 | `promo-small-440x280.png` | 440×280 | Small promotional tile |
 | `promo-large-1400x560.png` | 1400×560 | Large promotional tile |
 | `logo-300.svg` | vectorial | fuente editable del logo |
+| `screenshots/*.png` | 1280×800 | Screenshots (hasta 6) |
 
-Faltan las **capturas de pantalla** (1280×800, hasta 6): tienen que ser del panel
-real. `pnpm dev`, abre el side panel y captura Inspector / SEO / Network / JSON.
+## Screenshots
+
+`pnpm screenshots` compila la extensión, la abre con Playwright y genera
+`screenshots/01..06-*.png` (JSON, JWT, Codificadores, URL, Hash, Tiempo & UUID),
+en tema oscuro y español, con datos de ejemplo. Editar los casos en
+`scripts/screenshots.mjs`. Necesita `pnpm exec playwright install chromium` una vez.
 
 ## Regenerar los PNG
 
