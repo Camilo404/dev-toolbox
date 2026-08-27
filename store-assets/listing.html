@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dev Toolbox — assets de tienda</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 40px;
+    background: #010409;
+    color: #E6EDF3;
+    font: 14px/1.5 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  p.hint { color: #8B949E; margin: 0 0 32px; max-width: 720px; }
+  section { margin-bottom: 40px; }
+  .label { color: #8B949E; margin-bottom: 8px; }
+  .frame { display: inline-block; border: 1px solid #21262D; line-height: 0; }
+  button {
+    margin-top: 10px; display: block;
+    background: #1F6FEB; color: #fff; border: 0; border-radius: 6px;
+    padding: 8px 14px; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #388BFD; }
+  svg text { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<h1>Dev Toolbox — assets para Edge Add-ons / AMO</h1>
+<p class="hint">Cada bloque está al tamaño exacto que pide la tienda. Pulsa el botón para
+descargar el PNG (fondo incluido). Si el navegador bloquea la descarga, haz clic derecho
+sobre la imagen &rarr; “Guardar imagen como…”, o en DevTools selecciona el nodo y usa
+“Capture node screenshot”.</p>
+
+<!-- ───────────────────────── LOGO 300×300 ───────────────────────── -->
+<section>
+  <div class="label">Logo · 300 × 300</div>
+  <div class="frame">
+    <svg id="logo" xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+      <rect width="300" height="300" rx="60" fill="#0D1117"/>
+      <rect x="4" y="4" width="292" height="292" rx="56" fill="none" stroke="#1F6FEB" stroke-width="3" opacity="0.55"/>
+      <g transform="translate(66 66) scale(7)">
+        <path fill="#63D353" d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/>
+      </g>
+    </svg>
+  </div>
+  <button data-svg="logo" data-name="logo-300.png">Descargar logo-300.png</button>
+</section>
+
+<!-- ─────────────────── SMALL PROMO TILE 440×280 ─────────────────── -->
+<section>
+  <div class="label">Small promotional tile · 440 × 280</div>
+  <div class="frame">
+    <svg id="small" xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280">
+      <rect width="440" height="280" fill="#0D1117"/>
+      <rect x="0" y="276" width="440" height="4" fill="#1F6FEB"/>
+      <g transform="translate(36 92) scale(4.2)">
+        <path fill="#63D353" d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/>
+      </g>
+      <text x="168" y="132" font-size="34" font-weight="700" fill="#E6EDF3">Dev Toolbox</text>
+      <text x="168" y="162" font-size="14" fill="#8B949E">Panel lateral de</text>
+      <text x="168" y="182" font-size="14" fill="#8B949E">herramientas de dev</text>
+    </svg>
+  </div>
+  <button data-svg="small" data-name="promo-small-440x280.png">Descargar promo-small-440x280.png</button>
+</section>
+
+<!-- ─────────────────── LARGE PROMO TILE 1400×560 ────────────────── -->
+<section>
+  <div class="label">Large promotional tile · 1400 × 560</div>
+  <div class="frame" style="max-width:100%; overflow:auto">
+    <svg id="large" xmlns="http://www.w3.org/2000/svg" width="1400" height="560" viewBox="0 0 1400 560">
+      <rect width="1400" height="560" fill="#0D1117"/>
+      <rect x="0" y="552" width="1400" height="8" fill="#1F6FEB"/>
+      <g transform="translate(120 175) scale(9)">
+        <path fill="#63D353" d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/>
+      </g>
+      <text x="470" y="265" font-size="86" font-weight="700" fill="#E6EDF3">Dev Toolbox</text>
+      <text x="474" y="315" font-size="26" fill="#8B949E">Herramientas de desarrollo web en un panel lateral</text>
+      <text x="474" y="388" font-size="22" fill="#63D353" letter-spacing="1">json &#183; jwt &#183; regex &#183; diff &#183; seo &#183; network &#183; hash</text>
+    </svg>
+  </div>
+  <button data-svg="large" data-name="promo-large-1400x560.png">Descargar promo-large-1400x560.png</button>
+</section>
+
+<script>
+document.querySelectorAll('button[data-svg]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const svg = document.getElementById(btn.dataset.svg);
+    const w = +svg.getAttribute('width');
+    const h = +svg.getAttribute('height');
+    const xml = new XMLSerializer().serializeToString(svg);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      c.toBlob((blob) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = btn.dataset.name;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }, 'image/png');
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+  });
+});
+</script>
+</body>
+</html>
