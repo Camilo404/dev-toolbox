@@ -1,8 +1,8 @@
 name: Release
 
-# Publica en Chrome Web Store al empujar un tag `vX.Y.Z`.
-# También se puede lanzar a mano desde la pestaña Actions (workflow_dispatch),
-# con la opción de hacer un dry-run que sólo valida credenciales.
+# Publica en Edge Add-ons y Firefox Add-ons (AMO) al empujar un tag `vX.Y.Z`.
+# También se puede lanzar a mano desde Actions (workflow_dispatch), con la opción
+# de hacer un dry-run que sólo valida credenciales.
 
 on:
   push:
@@ -43,8 +43,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Si esto es un tag, el número de versión del tag y el de package.json
-      # tienen que coincidir para evitar publicar la versión equivocada.
+      # En un tag, la versión del tag y la de package.json deben coincidir.
       - name: Check tag matches package.json version
         if: github.ref_type == 'tag'
         run: |
@@ -62,26 +61,28 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Build (Chrome MV3)
-        run: pnpm build
+      - name: Zip (Edge + Firefox + sources)
+        run: pnpm zip:all
 
-      - name: Zip
-        run: pnpm zip
-
-      - name: Upload zip artifact
+      - name: Upload zip artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: chrome-extension
-          path: .output/*-chrome.zip
+          name: extension-zips
+          path: |
+            .output/*-edge.zip
+            .output/*-firefox.zip
+            .output/*-sources.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Submit to Chrome Web Store
+      - name: Submit to Edge + Firefox
         env:
-          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
-          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
-          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
-          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
             node scripts/submit.mjs --dry-run

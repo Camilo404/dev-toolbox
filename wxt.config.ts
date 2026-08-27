@@ -19,6 +19,10 @@ export default defineConfig({
     host_permissions: ['<all_urls>'],
     browser_specific_settings: {
       gecko: {
+        // ID estable de la extensión en Firefox / AMO. Debe fijarse ANTES del
+        // primer envío y no cambiar nunca después.
+        id: '{c109fb1f-502d-42cc-af3e-e6f5ae902df6}',
+        strict_min_version: '109.0',
         data_collection_permissions: { required: ['none'] },
       },
     },

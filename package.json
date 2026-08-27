@@ -11,12 +11,14 @@
     "build": "wxt build",
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
+    "zip:edge": "wxt zip -b edge",
     "zip:firefox": "wxt zip -b firefox",
+    "zip:all": "wxt zip -b edge && wxt zip -b firefox",
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "submit:init": "wxt submit init",
-    "submit:dry": "wxt build && wxt zip && node scripts/submit.mjs --dry-run",
-    "submit": "wxt build && wxt zip && node scripts/submit.mjs",
+    "submit:dry": "pnpm zip:all && node scripts/submit.mjs --dry-run",
+    "submit": "pnpm zip:all && node scripts/submit.mjs",
     "postinstall": "wxt prepare"
   },
   "dependencies": {
