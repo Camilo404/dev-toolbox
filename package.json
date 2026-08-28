@@ -16,6 +16,7 @@
     "zip:all": "wxt zip -b edge && wxt zip -b firefox",
     "compile": "tsc --noEmit",
     "test": "vitest run",
+    "promo-tiles": "node scripts/promo-tiles.mjs",
     "screenshots": "wxt build && node scripts/screenshots.mjs",
     "submit:init": "wxt submit init",
     "submit:dry": "pnpm zip:all && node scripts/submit.mjs --dry-run",
