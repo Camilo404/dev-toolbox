@@ -4,7 +4,7 @@ export function buildHar(requests: NetworkRequest[], title: string, responseBodi
   return {
     log: {
       version: '1.2',
-      creator: { name: 'Dev Toolbox', version: '0.1.0' },
+      creator: { name: 'Dev Toolbox', version: '0.1.1' },
       pages: [{
         startedDateTime: new Date(requests[0]?.startedAt ?? Date.now()).toISOString(),
         id: 'page_1',
