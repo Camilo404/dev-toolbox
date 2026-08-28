@@ -139,9 +139,7 @@ async function startCdpSession(tabId: number) {
   try {
     await browser.debugger.attach(target, '1.3');
     await browser.debugger.sendCommand(target, 'Network.enable', { maxTotalBufferSize: MAX_TAB_BODY_BYTES, maxResourceBufferSize: MAX_BODY_BYTES });
-    clearTab(tabId);
     cdpEventTabs.delete(tabId);
-    void browser.runtime.sendMessage({ type: 'network:cleared', tabId } satisfies NetworkMessage).catch(() => undefined);
     cdpTabs.add(tabId);
   } catch (reason) {
     await browser.debugger.detach(target).catch(() => undefined);

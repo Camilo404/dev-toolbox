@@ -1,4 +1,4 @@
-import { Check, Clipboard, Moon, Sun } from 'lucide-react';
+import { Check, Clipboard, Inbox, Moon, Sun, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Theme } from './types';
 import type { LanguagePreference } from './types';
@@ -46,6 +46,35 @@ export function ToolHeader({ title, description, actions }: { title: string; des
       {actions}
     </header>
   );
+}
+
+export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+  return <div className="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+      {description && <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{description}</p>}
+    </div>
+    {action}
+  </div>;
+}
+
+export function EmptyState({ title, description, icon: Icon = Inbox, action }: { title: string; description: string; icon?: LucideIcon; action?: ReactNode }) {
+  return <div className="grid min-h-40 place-items-center rounded-lg border border-dashed border-slate-300 px-6 py-10 text-center dark:border-slate-700">
+    <div className="max-w-sm">
+      <span className="mx-auto grid size-9 place-items-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><Icon size={18}/></span>
+      <h3 className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">{title}</h3>
+      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{description}</p>
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  </div>;
+}
+
+export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950/40">
+    <p className="text-[10px] font-medium uppercase tracking-wider text-slate-500">{label}</p>
+    <p className="mt-1 break-all font-mono text-sm font-semibold text-slate-800 dark:text-slate-200">{value}</p>
+    {hint && <p className="mt-0.5 text-[11px] text-slate-500">{hint}</p>}
+  </div>;
 }
 
 export function ErrorMessage({ message }: { message: string }) {

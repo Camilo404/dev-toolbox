@@ -1,30 +1,44 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Eraser, Link2, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CopyButton, ErrorMessage, ToolHeader } from '@/shared/ui';
+import { CopyButton, EmptyState, ErrorMessage, SectionHeader, Stat, ToolHeader } from '@/shared/ui';
 import { useLocalized } from '@/shared/i18n';
+
+const TRACKING_PARAM = /^(utm_|fbclid$|gclid$|dclid$|msclkid$|mc_|ref$)/i;
+const safeDecode = (value: string) => { try { return decodeURIComponent(value); } catch { return value; } };
 
 export function UrlTool({ initialInput = '' }: { initialInput?: string }) {
   const l = useLocalized();
   const [input, setInput] = useState(initialInput);
-  const [trackingRemoved, setTrackingRemoved] = useState(false);
+  const [notice, setNotice] = useState('');
   const parsed = useMemo(() => {
     if (!input.trim()) return { url: null, error: '' };
-    try { return { url: new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`), error: '' }; }
+    try { return { url: new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`), error: '' }; }
     catch { return { url: null, error: l('La URL no tiene un formato válido.', 'The URL format is invalid.') }; }
   }, [input, l]);
-  const updateParams = (mutate: (params: URLSearchParams) => void) => {
+  const commit = (url: URL, message = '') => { setInput(url.toString()); setNotice(message); };
+  const updateParams = (mutate: (entries: [string, string][]) => [string, string][]) => {
     if (!parsed.url) return;
-    mutate(parsed.url.searchParams);
-    setInput(parsed.url.toString());
+    const next = new URL(parsed.url);
+    next.search = new URLSearchParams(mutate([...next.searchParams.entries()])).toString();
+    commit(next);
   };
+  const trackingCount = parsed.url ? [...parsed.url.searchParams.keys()].filter((key) => TRACKING_PARAM.test(key)).length : 0;
   const removeTracking = () => {
-    updateParams((params) => [...params.keys()].filter((key) => /^(utm_|fbclid$|gclid$|mc_)/i.test(key)).forEach((key) => params.delete(key)));
-    setTrackingRemoved(true);
+    if (!parsed.url) return;
+    const next = new URL(parsed.url);
+    [...next.searchParams.keys()].filter((key) => TRACKING_PARAM.test(key)).forEach((key) => next.searchParams.delete(key));
+    commit(next, trackingCount ? l(`${trackingCount} parámetros de tracking eliminados.`, `${trackingCount} tracking parameters removed.`) : l('No se encontraron parámetros de tracking.', 'No tracking parameters were found.'));
   };
+
   return <>
-    <ToolHeader title="URL Toolbox" description={l('Analiza, modifica y limpia URLs sin realizar solicitudes de red.', 'Analyze, edit, and clean URLs without making network requests.')} />
-    <label className="mb-2 block text-sm font-semibold">URL</label><textarea className="textarea min-h-24" value={input} onChange={(event) => { setInput(event.target.value); setTrackingRemoved(false); }} spellCheck={false}/>
+    <ToolHeader title={l('Herramientas URL', 'URL Toolbox')} description={l('Analiza, modifica y limpia URLs sin realizar solicitudes de red.', 'Analyze, edit, and clean URLs without making network requests.')} />
+    <div className="mb-2 flex items-center justify-between"><label className="text-sm font-semibold">URL</label><button className="icon-btn" disabled={!input} onClick={() => { setInput(''); setNotice(''); }} aria-label={l('Limpiar URL', 'Clear URL')}><Eraser size={16}/></button></div><textarea className="textarea min-h-24" value={input} onChange={(event) => { setInput(event.target.value); setNotice(''); }} spellCheck={false} placeholder="https://example.com/path?utm_source=…"/>
     {parsed.error && <div className="mt-3"><ErrorMessage message={parsed.error}/></div>}
-    {parsed.url && <div className="mt-5 grid gap-4 xl:grid-cols-[0.8fr_1.2fr]"><section className="card space-y-3 p-4"><h2 className="font-bold">{l('Componentes', 'Components')}</h2>{[[l('Protocolo', 'Protocol'), parsed.url.protocol], ['Host', parsed.url.host], ['Path', parsed.url.pathname], ['Hash', parsed.url.hash || '—']] .map(([label,value]) => <div key={label}><span className="text-xs text-slate-500">{label}</span><p className="break-all font-mono text-sm">{value}</p></div>)}<div className="flex flex-wrap gap-2 pt-2"><CopyButton value={parsed.url.toString()} label={l('Copiar URL', 'Copy URL')}/><button className="btn-secondary" onClick={removeTracking}>{l('Quitar tracking', 'Remove tracking')}</button></div>{trackingRemoved && <p className="text-xs text-emerald-600">{l('Parámetros de tracking eliminados.', 'Tracking parameters removed.')}</p>}</section><section className="card p-4"><div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Query parameters</h2><button className="btn-secondary" onClick={() => updateParams((params) => params.append('key', 'value'))}><Plus size={15}/>{l('Añadir', 'Add')}</button></div><div className="space-y-2">{[...parsed.url.searchParams.entries()].map(([key, value], index) => <div className="grid grid-cols-[1fr_1fr_auto] gap-2" key={`${key}-${index}`}><input className="field font-mono" value={key} onChange={(event) => updateParams((params) => { const entries = [...params.entries()]; entries[index] = [event.target.value, value]; parsed.url!.search = new URLSearchParams(entries).toString(); })}/><input className="field font-mono" value={value} onChange={(event) => updateParams((params) => { const entries = [...params.entries()]; entries[index] = [key, event.target.value]; parsed.url!.search = new URLSearchParams(entries).toString(); })}/><button className="icon-btn hover:text-red-600" aria-label={`${l('Eliminar', 'Delete')} ${key}`} onClick={() => updateParams(() => { const entries = [...parsed.url!.searchParams.entries()]; entries.splice(index, 1); parsed.url!.search = new URLSearchParams(entries).toString(); })}><Trash2 size={16}/></button></div>)}{!parsed.url.searchParams.size && <p className="text-sm text-slate-400">{l('La URL no contiene parámetros.', 'The URL has no parameters.')}</p>}</div></section></div>}
+    {parsed.url ? <div className="mt-5 space-y-4">
+      {(parsed.url.username || parsed.url.password) && <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><ShieldAlert className="shrink-0" size={17}/>{l('La URL contiene credenciales. Evita compartirla o guardarla sin limpiarlas.', 'The URL contains credentials. Avoid sharing or saving it before removing them.')}</div>}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4"><Stat label={l('Protocolo', 'Protocol')} value={parsed.url.protocol}/><Stat label="Host" value={parsed.url.host}/><Stat label={l('Parámetros', 'Parameters')} value={parsed.url.searchParams.size}/><Stat label={l('Tracking', 'Tracking')} value={trackingCount}/></div>
+      <div className="grid gap-4 xl:grid-cols-[0.8fr_1.2fr]"><section className="card space-y-4 p-4"><SectionHeader title={l('Componentes', 'Components')} description={l('Partes normalizadas por el parser del navegador.', 'Parts normalized by the browser parser.')}/>{[[l('Origen', 'Origin'), parsed.url.origin], [l('Ruta', 'Path'), safeDecode(parsed.url.pathname)], [l('Fragmento', 'Fragment'), parsed.url.hash ? safeDecode(parsed.url.hash.slice(1)) : '—']] .map(([label, value]) => <div key={label}><span className="text-xs text-slate-500">{label}</span><p className="break-all font-mono text-sm">{value}</p></div>)}<div className="flex flex-wrap gap-2 pt-1"><CopyButton value={parsed.url.toString()} label={l('Copiar URL', 'Copy URL')}/><button className="btn-secondary" disabled={!trackingCount} onClick={removeTracking}>{l('Quitar tracking', 'Remove tracking')}</button></div>{notice && <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">{notice}</p>}</section>
+        <section className="card p-4"><SectionHeader title={l('Parámetros de consulta', 'Query parameters')} description={l('Conserva claves repetidas y actualiza la URL al instante.', 'Preserves repeated keys and updates the URL instantly.')} action={<button className="btn-secondary" onClick={() => updateParams((entries) => [...entries, ['key', 'value']])}><Plus size={15}/>{l('Añadir', 'Add')}</button>}/><div className="mt-4 space-y-2">{[...parsed.url.searchParams.entries()].map(([key, value], index) => <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2" key={`${key}-${index}`}><input className="field min-w-0 font-mono" aria-label={`${l('Clave', 'Key')} ${index + 1}`} value={key} onChange={(event) => updateParams((entries) => entries.map((entry, entryIndex) => entryIndex === index ? [event.target.value, value] : entry))}/><input className="field min-w-0 font-mono" aria-label={`${l('Valor', 'Value')} ${index + 1}`} value={value} onChange={(event) => updateParams((entries) => entries.map((entry, entryIndex) => entryIndex === index ? [key, event.target.value] : entry))}/><button className="icon-btn hover:text-red-600" aria-label={`${l('Eliminar', 'Delete')} ${key}`} onClick={() => updateParams((entries) => entries.filter((_, entryIndex) => entryIndex !== index))}><Trash2 size={16}/></button></div>)}{!parsed.url.searchParams.size && <EmptyState icon={Link2} title={l('Sin parámetros', 'No parameters')} description={l('Añade el primero para construir la cadena de consulta.', 'Add the first one to build the query string.')}/>}</div></section></div>
+    </div> : !parsed.error && <div className="mt-5"><EmptyState icon={Link2} title={l('Pega una URL', 'Paste a URL')} description={l('Verás su estructura, parámetros y señales de tracking.', 'You will see its structure, parameters, and tracking signals.')}/></div>}
   </>;
 }

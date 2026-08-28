@@ -6,6 +6,19 @@ export function minifyJson(input: string): string {
   return JSON.stringify(JSON.parse(input));
 }
 
+export function sortJson(input: string, spaces = 2): string {
+  const sortValue = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sortValue);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, entry]) => [key, sortValue(entry)]));
+    }
+    return value;
+  };
+  return JSON.stringify(sortValue(JSON.parse(input)), null, spaces);
+}
+
 const typeName = (key: string) => {
   const name = key.replace(/[^a-zA-Z0-9_$]+(.)?/g, (_, char: string) => char?.toUpperCase() ?? '');
   return /^[a-zA-Z_$]/.test(name) ? name[0]!.toUpperCase() + name.slice(1) : `Type${name}`;
@@ -74,6 +87,7 @@ export function decodeBase64(value: string): string {
 }
 
 export function timestampToDate(value: string): Date {
+  if (!value.trim()) throw new Error('Introduce un timestamp numérico.');
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) throw new Error('Introduce un timestamp numérico.');
   const milliseconds = Math.abs(numeric) < 100_000_000_000 ? numeric * 1000 : numeric;

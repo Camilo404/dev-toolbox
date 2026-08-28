@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeBase64, decodeJwt, diffLines, encodeBase64, formatJson, jsonToTypescript, minifyJson, normalizeJsonForDiff, timestampToDate } from './transforms';
+import { decodeBase64, decodeJwt, diffLines, encodeBase64, formatJson, jsonToTypescript, minifyJson, normalizeJsonForDiff, sortJson, timestampToDate } from './transforms';
 
 describe('JSON tools', () => {
   it('formats and minifies valid JSON', () => {
@@ -16,6 +16,21 @@ describe('JSON tools', () => {
 
   it('rejects invalid JSON', () => {
     expect(() => formatJson('{nope}')).toThrow();
+  });
+
+  it('sorts object keys recursively without reordering arrays', () => {
+    expect(sortJson('{"z":{"b":1,"a":2},"a":[{"d":1,"c":2}]}')).toBe(`{
+  "a": [
+    {
+      "c": 2,
+      "d": 1
+    }
+  ],
+  "z": {
+    "a": 2,
+    "b": 1
+  }
+}`);
   });
 });
 
@@ -35,6 +50,7 @@ describe('encoders and timestamps', () => {
     expect(timestampToDate('0').toISOString()).toBe('1970-01-01T00:00:00.000Z');
     expect(timestampToDate('1700000000000').getTime()).toBe(1_700_000_000_000);
   });
+  it('rejects an empty timestamp', () => expect(() => timestampToDate('  ')).toThrow('numérico'));
 });
 
 describe('diff tools', () => {
