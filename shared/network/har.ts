@@ -1,12 +1,30 @@
 import type { NetworkRequest, NetworkResponseBody } from '../types';
 
+function toHarDateTime(value: unknown): string {
+  const time = typeof value === 'number' && Number.isFinite(value) ? value : Date.now();
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) return new Date(Date.now()).toISOString();
+  return date.toISOString();
+}
+
+function pageStartedDateTime(requests: NetworkRequest[]): string {
+  let earliest: number | undefined;
+  for (const request of requests) {
+    const startedAt = request?.startedAt;
+    if (typeof startedAt === 'number' && Number.isFinite(startedAt)) {
+      if (earliest === undefined || startedAt < earliest) earliest = startedAt;
+    }
+  }
+  return toHarDateTime(earliest ?? Date.now());
+}
+
 export function buildHar(requests: NetworkRequest[], title: string, responseBodies?: Map<string, NetworkResponseBody>) {
   return {
     log: {
       version: '1.2',
       creator: { name: 'Dev Toolbox', version: '0.1.1' },
       pages: [{
-        startedDateTime: new Date(requests[0]?.startedAt ?? Date.now()).toISOString(),
+        startedDateTime: pageStartedDateTime(requests),
         id: 'page_1',
         title,
         pageTimings: {},
@@ -26,7 +44,7 @@ function buildEntry(request: NetworkRequest, body?: NetworkResponseBody) {
       : {}),
   };
   return {
-    startedDateTime: new Date(request.startedAt).toISOString(),
+    startedDateTime: toHarDateTime(request.startedAt),
     time: request.duration ?? 0,
     request: {
       method: request.method,

@@ -133,6 +133,14 @@ describe('SEO audit', () => {
     expect(find({ ...healthyPage, vitals: { lcp: null, cls: null, inp: null, fcp: null, ttfb: null } }, 'core-web-vitals')?.status).toBe('info');
   });
 
+  it('does not grade missing Core Web Vitals as passed', () => {
+    // LCP/CLS buenos pero INP ausente (habitual sin interacción): informativo, no passed.
+    expect(find({ ...healthyPage, vitals: { ...healthyPage.vitals, inp: null } }, 'core-web-vitals')?.status).toBe('info');
+    // Un fallo medido manda aunque falten las demás.
+    expect(find({ ...healthyPage, vitals: { lcp: 4500, cls: null, inp: null, fcp: null, ttfb: null } }, 'core-web-vitals')?.status).toBe('error');
+    expect(find({ ...healthyPage, vitals: { lcp: null, cls: 0.2, inp: null, fcp: null, ttfb: null } }, 'core-web-vitals')?.status).toBe('warning');
+  });
+
   it('keeps informational findings out of the score', () => {
     const findings = auditSeo({ ...healthyPage, breadcrumb: false, probe: withProbe({ llmsTxt: { found: false } }) });
     expect(findings.find((finding) => finding.id === 'llms-txt')?.status).toBe('info');
@@ -155,5 +163,30 @@ describe('SEO audit', () => {
     const findings = sortFindings(auditSeo({ ...healthyPage, title: '', metaRefresh: '0; url=/x' }));
     const firstReal = findings.findIndex((finding) => finding.status !== 'error');
     expect(findings.slice(0, firstReal).every((finding) => finding.status === 'error')).toBe(true);
+  });
+
+  it('detects title/H1 overlap with Unicode words (tildes)', () => {
+    expect(find(healthyPage, 'title-h1')?.status).toBe('passed');
+    const accented = {
+      ...healthyPage,
+      title: 'Guía definitiva del café de especialidad',
+      headings: [{ level: 1, text: 'Guía definitiva de café' }, { level: 2, text: 'Métodos' }],
+    } as SeoSnapshot;
+    expect(find(accented, 'title-h1')?.status).toBe('passed');
+  });
+
+  it('does not throw on a pathname with invalid percent-encoding', () => {
+    const malformed = { ...healthyPage, url: 'https://example.com/%E0%A4%A' };
+    expect(() => auditSeo(malformed)).not.toThrow();
+    expect(find(malformed, 'descriptive-url')).toBeDefined();
+  });
+
+  it('still reports title/H1 mismatch when topics differ', () => {
+    const unrelated = {
+      ...healthyPage,
+      title: 'Gatos y felinos domésticos',
+      headings: [{ level: 1, text: 'Perros de caza' }, { level: 2, text: 'Razas' }],
+    } as SeoSnapshot;
+    expect(find(unrelated, 'title-h1')?.status).toBe('info');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descriptionWidthPx, measureTextPx, titleWidthPx, truncateToPx } from './seoPixels';
+import { descriptionWidthPx, measureTextPx, SERP_DESC_FONT_PX, SERP_DESC_MAX_PX, titleWidthPx, truncateToPx } from './seoPixels';
 
 describe('seoPixels', () => {
   it('scales with font size and length', () => {
@@ -31,5 +31,23 @@ describe('seoPixels', () => {
     expect(clipped.endsWith(' …')).toBe(true);
     expect(clipped.length).toBeLessThan(text.length);
     expect(truncateToPx('corto', 500, 14)).toBe('corto');
+  });
+
+  it('truncates a single long word by characters instead of returning only an ellipsis', () => {
+    const word = 'Supercalifragilisticoespialidoso'.repeat(4);
+    const clipped = truncateToPx(word, 120, 14);
+    expect(clipped).not.toBe(' …');
+    expect(clipped.trim()).not.toBe('…');
+    expect(clipped.endsWith('…')).toBe(true);
+    expect(clipped.length).toBeGreaterThan(2);
+    expect(clipped.length).toBeLessThan(word.length);
+    expect(measureTextPx(clipped, 14)).toBeLessThanOrEqual(120);
+  });
+
+  it('keeps character fallback within a tight pixel budget', () => {
+    const word = 'x'.repeat(200);
+    const clipped = truncateToPx(word, SERP_DESC_MAX_PX, SERP_DESC_FONT_PX);
+    expect(clipped.length).toBeLessThan(word.length);
+    expect(measureTextPx(clipped, SERP_DESC_FONT_PX)).toBeLessThanOrEqual(SERP_DESC_MAX_PX);
   });
 });

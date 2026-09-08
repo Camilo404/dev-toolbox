@@ -25,4 +25,19 @@ describe('HAR export', () => {
     expect(har.log.entries[0]!.response.content).toMatchObject({ text: body.text, encoding: 'base64' });
     expect(buildHar([request], 'Example').log.entries[0]!.response.content).not.toHaveProperty('text');
   });
+
+  it('never throws on NaN/invalid startedAt and emits valid ISO dates', () => {
+    const invalid = { ...request, id: 'bad-date', startedAt: Number.NaN };
+    const har = buildHar([invalid], 'Example');
+    expect(() => buildHar([invalid], 'Example')).not.toThrow();
+    expect(Number.isNaN(Date.parse(har.log.pages[0]!.startedDateTime))).toBe(false);
+    expect(Number.isNaN(Date.parse(har.log.entries[0]!.startedDateTime))).toBe(false);
+  });
+
+  it('uses the earliest startedAt for the page date regardless of request order', () => {
+    const early = { ...request, id: 'early', startedAt: 1_700_000_000_000 };
+    const late = { ...request, id: 'late', startedAt: 1_700_000_100_000 };
+    const har = buildHar([late, early], 'Example');
+    expect(har.log.pages[0]!.startedDateTime).toBe(new Date(early.startedAt).toISOString());
+  });
 });

@@ -23,7 +23,7 @@ function fetchCode(request: NetworkRequest, headers: NetworkHeader[]): string {
   const options: string[] = [`method: ${JSON.stringify(request.method)}`];
   if (headers.length) options.push(`headers: ${JSON.stringify(Object.fromEntries(headers.map((header) => [header.name, header.value])), null, 2).replace(/\n/g, '\n  ')}`);
   if (request.requestBody) options.push(`body: ${JSON.stringify(request.requestBody)}`);
-  return `const response = await fetch(${JSON.stringify(request.url)}, {\n  ${options.join(',\n  ')}\n});\n\nconst data = await response.json();`;
+  return `const response = await fetch(${JSON.stringify(request.url)}, {\n  ${options.join(',\n  ')}\n});\n\nif (!response.ok) {\n  throw new Error(\`Request failed: \${response.status} \${response.statusText}\`);\n}\n\nconst contentType = response.headers.get('content-type') ?? '';\nconst data = response.status === 204\n  ? undefined\n  : contentType.includes('application/json')\n    ? await response.json()\n    : await response.text();\n// For binary responses use: await response.arrayBuffer() (or .blob()) instead of .text().`;
 }
 
 function axiosCode(request: NetworkRequest, headers: NetworkHeader[]): string {

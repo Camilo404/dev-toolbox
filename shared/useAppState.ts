@@ -1,16 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_STATE, loadState, saveState } from './storage';
 import type { AppState } from './types';
 
+function cloneDefaultState(): AppState {
+  return { ...DEFAULT_STATE, snippets: [...DEFAULT_STATE.snippets] };
+}
+
 export function useAppState() {
-  const [state, setStateValue] = useState<AppState>(DEFAULT_STATE);
+  const [state, setStateValue] = useState<AppState>(cloneDefaultState);
   const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
+  const themeRef = useRef(state.theme);
+  themeRef.current = state.theme;
 
   useEffect(() => {
+    let cancelled = false;
     loadState().then((value) => {
+      if (cancelled) return;
       setStateValue(value);
+      readyRef.current = true;
+      setReady(true);
+    }).catch(() => {
+      if (cancelled) return;
+      setStateValue(cloneDefaultState());
+      readyRef.current = true;
       setReady(true);
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -24,16 +42,26 @@ export function useAppState() {
 
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => document.documentElement.classList.toggle('dark', state.theme === 'dark' || (state.theme === 'system' && media.matches));
-    apply();
-    if (state.theme === 'system') media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
+    const onChange = () => {
+      const theme = themeRef.current;
+      document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && media.matches));
+    };
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    document.documentElement.classList.toggle('dark', state.theme === 'dark' || (state.theme === 'system' && media.matches));
   }, [state.theme]);
 
   const setState = useCallback((updater: AppState | ((current: AppState) => AppState)) => {
     setStateValue((current) => {
       const next = typeof updater === 'function' ? updater(current) : updater;
-      void saveState(next);
+      if (readyRef.current) {
+        saveState(next).catch(() => {});
+      }
       return next;
     });
   }, []);

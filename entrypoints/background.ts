@@ -139,6 +139,11 @@ async function startCdpSession(tabId: number) {
   try {
     await browser.debugger.attach(target, '1.3');
     await browser.debugger.sendCommand(target, 'Network.enable', { maxTotalBufferSize: MAX_TAB_BODY_BYTES, maxResourceBufferSize: MAX_BODY_BYTES });
+    // La pestaña puede haberse cerrado (o detenido) mientras el attach estaba
+    // en vuelo: sin esta comprobación se adoptaría una sesión huérfana y se
+    // dejaría estado por tab tras el fallo. Al abortar, el catch hace detach.
+    if (!capturedTabs.has(tabId)) throw new Error('La pestaña dejó de grabarse antes de completar la conexión.');
+    await browser.tabs.get(tabId);
     cdpEventTabs.delete(tabId);
     cdpTabs.add(tabId);
   } catch (reason) {
@@ -172,6 +177,9 @@ async function captureResponseBody(tabId: number, requestId: string) {
   publishBodyState(tabId, requestId, loading);
   try {
     const result = await browser.debugger.sendCommand({ tabId }, 'Network.getResponseBody', { requestId }) as { body?: unknown; base64Encoded?: unknown } | undefined;
+    // La pestaña puede haberse limpiado/cerrado (o el request expulsado) mientras
+    // la captura estaba en vuelo: no aceptar ni contabilizar bodies obsoletos.
+    if (!requestsByTab.get(tabId)?.has(requestId)) return;
     if (!cdpTabs.has(tabId) || typeof result?.body !== 'string') throw new Error('Body no disponible');
     const body = responseBodyMetadata(result.body, result.base64Encoded === true, request.mimeType);
     const tabBytes = bodyBytesByTab.get(tabId) ?? 0;
@@ -422,11 +430,16 @@ function parseRobots(text: string, targetPath: string) {
   return { sitemaps, blocksThisUrl, blockedAiBots };
 }
 
+function normalizeSitemapUrl(value: string): string {
+  const inner = value.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1] ?? value;
+  return inner.trim().replace(/&amp;/gi, '&').replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+}
+
 function inspectSitemap(text: string, targetUrl: string) {
   const valid = /<(urlset|sitemapindex)[\s>]/i.test(text);
   const locs = text.match(/<loc>\s*([^<\s]+)\s*<\/loc>/gi) ?? [];
-  const normalized = targetUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-  const includesThisUrl = locs.some((loc) => loc.replace(/^https?:\/\//, '').replace(/\/+$/, '').includes(normalized));
+  const normalized = normalizeSitemapUrl(targetUrl);
+  const includesThisUrl = locs.some((loc) => normalizeSitemapUrl(loc) === normalized);
   return { valid, urlCount: locs.length, includesThisUrl };
 }
 
@@ -455,7 +468,7 @@ async function probeSeo(rawUrl: string): Promise<SeoProbe> {
   const [page, robots, llms] = await Promise.all([
     seoFetch(rawUrl, 'text'),
     seoFetch(`${origin}/robots.txt`, 'text'),
-    seoFetch(`${origin}/llms.txt`, 'head'),
+    seoFetch(`${origin}/llms.txt`, 'text'),
   ]);
 
   if (page.status || page.headers) {
@@ -475,7 +488,11 @@ async function probeSeo(rawUrl: string): Promise<SeoProbe> {
     }
   }
 
-  probe.llmsTxt.found = llms.ok && !/^\s*<(?:!doctype|html)/i.test(llms.text ?? '');
+  const llmsContentType = llms.headers?.get('content-type') ?? '';
+  probe.llmsTxt.found = llms.ok
+    && !/text\/html|application\/xhtml/i.test(llmsContentType)
+    && (llms.text?.trim().length ?? 0) > 0
+    && !/^\s*<(?:!doctype|html)/i.test(llms.text ?? '');
 
   if (robots.ok && robots.text.trim()) {
     probe.robotsTxt.found = true;
@@ -571,10 +588,20 @@ export default defineBackground(() => {
   });
 
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId !== 'open-selection' || !info.selectionText) return;
-    void queueToolTransfer(detectTool(info.selectionText), info.selectionText).then(async () => {
-      if (tab?.windowId) await browser.sidePanel.open({ windowId: tab.windowId });
-    });
+    const selection = info.selectionText;
+    if (info.menuItemId !== 'open-selection' || !selection) return;
+    void (async () => {
+      try {
+        await queueToolTransfer(detectTool(selection), selection);
+      } catch {
+        return;
+      }
+      try {
+        if (tab?.windowId) await browser.sidePanel.open({ windowId: tab.windowId });
+      } catch {
+        // La ventana/pestaña se cerró antes de abrir el panel; no hay nada que mostrar.
+      }
+    })();
   });
 
   browser.runtime.onMessage.addListener((message: NetworkMessage) => {

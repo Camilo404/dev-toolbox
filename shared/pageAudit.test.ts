@@ -140,6 +140,19 @@ describe('page audit', () => {
     expect(find({ ...healthyPage, performance: { ...healthyPage.performance, lcp: 3000 } }, 'render-timing')?.status).toBe('warning');
   });
 
+  it('does not grade missing vitals as passed', () => {
+    const noVitals = { ...healthyPage, performance: { ...healthyPage.performance, lcp: null, cls: null } };
+    expect(find(noVitals, 'render-timing')?.status).toBe('info');
+    // Parcial con la métrica presente en rango: no puede ser "passed" sin la otra.
+    const partialOk = { ...healthyPage, performance: { ...healthyPage.performance, lcp: 1800, cls: null } };
+    expect(find(partialOk, 'render-timing')?.status).toBe('info');
+    // Un fallo medido manda aunque la otra métrica falte.
+    const partialBad = { ...healthyPage, performance: { ...healthyPage.performance, lcp: 5000, cls: null } };
+    expect(find(partialBad, 'render-timing')?.status).toBe('error');
+    const partialWarn = { ...healthyPage, performance: { ...healthyPage.performance, lcp: null, cls: 0.2 } };
+    expect(find(partialWarn, 'render-timing')?.status).toBe('warning');
+  });
+
   it('warns about heavy pages and long tasks', () => {
     expect(find({ ...healthyPage, resources: { ...healthyPage.resources, transferSize: 7_000_000 } }, 'page-weight')?.status).toBe('error');
     expect(find({ ...healthyPage, performance: { ...healthyPage.performance, longTasks: 12, longTaskTime: 2400 } }, 'long-tasks')?.status).toBe('warning');

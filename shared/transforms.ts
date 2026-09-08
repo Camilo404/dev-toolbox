@@ -27,6 +27,17 @@ const typeName = (key: string) => {
 export function jsonToTypescript(input: string, rootName = 'Root'): string {
   const value: unknown = JSON.parse(input);
   const interfaces: string[] = [];
+  const usedNames = new Set<string>();
+  const allocateName = (base: string): string => {
+    let candidate = base;
+    let counter = 2;
+    while (usedNames.has(candidate)) {
+      candidate = `${base}${counter}`;
+      counter += 1;
+    }
+    usedNames.add(candidate);
+    return candidate;
+  };
 
   const infer = (item: unknown, name: string): string => {
     if (item === null) return 'null';
@@ -36,12 +47,13 @@ export function jsonToTypescript(input: string, rootName = 'Root'): string {
       return `(${types.join(' | ')})[]`;
     }
     if (typeof item === 'object') {
+      const interfaceName = allocateName(name);
       const fields = Object.entries(item as Record<string, unknown>).map(([key, entry]) => {
         const safeKey = /^[a-zA-Z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
         return `  ${safeKey}: ${infer(entry, typeName(key))};`;
       });
-      interfaces.push(`export interface ${name} {\n${fields.join('\n')}\n}`);
-      return name;
+      interfaces.push(`export interface ${interfaceName} {\n${fields.join('\n')}\n}`);
+      return interfaceName;
     }
     return typeof item;
   };
@@ -63,12 +75,21 @@ export interface DecodedJwt {
   signature: string;
 }
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function decodeJwt(token: string): DecodedJwt {
   const parts = token.trim().split('.');
-  if (parts.length !== 3 || !parts.every(Boolean)) throw new Error('Un JWT debe contener header, payload y firma.');
+  if (parts.length !== 3 || !parts[0] || !parts[1]) throw new Error('Un JWT debe contener header, payload y firma.');
   const [header, payload, signature] = parts as [string, string, string];
   try {
-    return { header: JSON.parse(decodeBase64Url(header)), payload: JSON.parse(decodeBase64Url(payload)), signature };
+    const decodedHeader: unknown = JSON.parse(decodeBase64Url(header));
+    const decodedPayload: unknown = JSON.parse(decodeBase64Url(payload));
+    if (!isJsonObject(decodedHeader) || !isJsonObject(decodedPayload)) {
+      throw new Error('El token no contiene JSON Base64URL válido.');
+    }
+    return { header: decodedHeader, payload: decodedPayload, signature };
   } catch {
     throw new Error('El token no contiene JSON Base64URL válido.');
   }
@@ -87,8 +108,10 @@ export function decodeBase64(value: string): string {
 }
 
 export function timestampToDate(value: string): Date {
-  if (!value.trim()) throw new Error('Introduce un timestamp numérico.');
-  const numeric = Number(value);
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error('Introduce un timestamp numérico.');
+  if (!/^[+-]?\d+$/.test(trimmed)) throw new Error('Introduce un timestamp numérico.');
+  const numeric = Number(trimmed);
   if (!Number.isFinite(numeric)) throw new Error('Introduce un timestamp numérico.');
   const milliseconds = Math.abs(numeric) < 100_000_000_000 ? numeric * 1000 : numeric;
   const date = new Date(milliseconds);
@@ -102,8 +125,13 @@ export interface DiffLine {
 }
 
 export function diffLines(before: string, after: string): DiffLine[] {
-  const left = before.split('\n');
-  const right = after.split('\n');
+  const left = before.split(/\r\n|\r|\n/);
+  const right = after.split(/\r\n|\r|\n/);
+  const MAX_DIFF_LINES = 2000;
+  const MAX_DIFF_CELLS = MAX_DIFF_LINES * MAX_DIFF_LINES;
+  if (left.length > MAX_DIFF_LINES || right.length > MAX_DIFF_LINES || left.length * right.length > MAX_DIFF_CELLS) {
+    throw new Error(`La comparación admite hasta ${MAX_DIFF_LINES.toLocaleString('es-ES')} líneas por panel para evitar bloquear el navegador.`);
+  }
   const lengths = Array.from({ length: left.length + 1 }, () => Array<number>(right.length + 1).fill(0));
   for (let leftIndex = left.length - 1; leftIndex >= 0; leftIndex--) {
     for (let rightIndex = right.length - 1; rightIndex >= 0; rightIndex--) {

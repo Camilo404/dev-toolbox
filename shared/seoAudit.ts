@@ -43,6 +43,14 @@ function normalizeUrl(value: string): string {
 
 const between = (value: number, min: number, max: number) => value >= min && value <= max;
 
+function decodedPathLength(pathname: string): number {
+  try {
+    return decodeURIComponent(pathname).length;
+  } catch {
+    return pathname.length;
+  }
+}
+
 export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   const findings: SeoFinding[] = [];
   const add = (...args: Parameters<typeof result>) => findings.push(result(...args));
@@ -221,8 +229,11 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   );
 
   if (h1Text && data.title) {
-    const words = h1Text.toLowerCase().split(/\W+/).filter((word) => word.length > 3);
-    const overlap = words.some((word) => data.title.toLowerCase().includes(word));
+    const tokenize = (text: string) =>
+      text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 3);
+    const words = tokenize(h1Text);
+    const titleLower = data.title.toLowerCase();
+    const overlap = words.some((word) => titleLower.includes(word));
     add(
       'title-h1', 'Contenido',
       overlap ? 'passed' : 'info',
@@ -323,7 +334,7 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
     || /[A-Z]/.test(parsedUrl.pathname)
     || /\/\d{5,}(?:\/|$)/.test(parsedUrl.pathname)
     || /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i.test(parsedUrl.pathname)
-    || decodeURIComponent(parsedUrl.pathname).length > 115
+    || decodedPathLength(parsedUrl.pathname) > 115
     || /[_ %]/.test(parsedUrl.pathname)
   );
   add(
@@ -486,13 +497,33 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   }
 
   const v = data.vitals;
-  const vitalsMeasured = v.lcp !== null || v.cls !== null || v.inp !== null;
+  const gradeVital = (value: number | null, errorAt: number, warnAt: number): SeoFindingStatus | null => {
+    if (value === null) return null;
+    if (value > errorAt) return 'error';
+    if (value > warnAt) return 'warning';
+    return 'passed';
+  };
+  const vitalsGrades = [
+    gradeVital(v.lcp, 4000, 2500),
+    gradeVital(v.cls, 0.25, 0.1),
+    gradeVital(v.inp, 500, 200),
+  ].filter((grade): grade is SeoFindingStatus => grade !== null);
+  // No sustituir métricas ausentes por 0: un valor ausente no es un aprobado.
+  // Un fallo medido manda (error/warning); datos parciales que pasan quedan
+  // como informativos hasta contar con la terna LCP/CLS/INP completa.
+  const vitalsIncomplete = v.lcp === null || v.cls === null || v.inp === null;
+  const vitalsStatus: SeoFindingStatus = vitalsGrades.length === 0
+    ? 'info'
+    : vitalsGrades.includes('error')
+      ? 'error'
+      : vitalsGrades.includes('warning')
+        ? 'warning'
+        : vitalsIncomplete
+          ? 'info'
+          : 'passed';
   add(
     'core-web-vitals', 'Técnico',
-    !vitalsMeasured ? 'info'
-      : (v.lcp ?? 0) > 4000 || (v.cls ?? 0) > 0.25 || (v.inp ?? 0) > 500 ? 'error'
-      : (v.lcp ?? 0) > 2500 || (v.cls ?? 0) > 0.1 || (v.inp ?? 0) > 200 ? 'warning'
-      : 'passed',
+    vitalsStatus,
     'Core Web Vitals (lab)',
     `LCP ${v.lcp ?? '—'} ms · CLS ${v.cls ?? '—'} · INP ${v.inp ?? '—'} ms · TTFB ${v.ttfb ?? '—'} ms · FCP ${v.fcp ?? '—'} ms`,
     'Objetivos: LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms (p75 de tráfico real). El INP necesita interacción; confírmalo en campo con PageSpeed Insights / CrUX.',

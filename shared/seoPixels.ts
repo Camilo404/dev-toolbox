@@ -47,5 +47,16 @@ export function truncateToPx(text: string, maxPx: number, fontSizePx: number): s
     if (measureTextPx(`${next} …`, fontSizePx) > maxPx) break;
     out = next;
   }
-  return `${out} …`;
+  if (out) return `${out} …`;
+  // Ninguna palabra completa cabe (p. ej. una sola palabra larga):
+  // truncar por caracteres para no devolver solo « …».
+  let charOut = '';
+  for (const char of clean) {
+    const next = charOut + char;
+    if (measureTextPx(`${next} …`, fontSizePx) > maxPx) break;
+    charOut = next;
+  }
+  charOut = charOut.trimEnd();
+  if (!charOut) return '…';
+  return `${charOut} …`;
 }

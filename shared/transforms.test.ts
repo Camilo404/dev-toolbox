@@ -42,6 +42,27 @@ describe('JWT tools', () => {
   });
 
   it('rejects malformed tokens', () => expect(() => decodeJwt('not-a-token')).toThrow('header, payload y firma'));
+
+  it('accepts a JWT without signature when header and payload are valid objects', () => {
+    const header = encodeBase64(JSON.stringify({ alg: 'none' })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const payload = encodeBase64(JSON.stringify({ sub: '123' })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const decoded = decodeJwt(`${header}.${payload}.`);
+    expect(decoded.header.alg).toBe('none');
+    expect(decoded.payload.sub).toBe('123');
+    expect(decoded.signature).toBe('');
+  });
+
+  it('rejects a JWT with primitive payload', () => {
+    const header = encodeBase64(JSON.stringify({ alg: 'none' })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const payload = encodeBase64(JSON.stringify(123)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    expect(() => decodeJwt(`${header}.${payload}.signature`)).toThrow('JSON Base64URL válido');
+  });
+
+  it('rejects a JWT with array payload', () => {
+    const header = encodeBase64(JSON.stringify({ alg: 'none' })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const payload = encodeBase64(JSON.stringify([1, 2, 3])).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    expect(() => decodeJwt(`${header}.${payload}.signature`)).toThrow('JSON Base64URL válido');
+  });
 });
 
 describe('encoders and timestamps', () => {
@@ -51,6 +72,16 @@ describe('encoders and timestamps', () => {
     expect(timestampToDate('1700000000000').getTime()).toBe(1_700_000_000_000);
   });
   it('rejects an empty timestamp', () => expect(() => timestampToDate('  ')).toThrow('numérico'));
+  it('rejects non-decimal timestamp representations', () => {
+    for (const invalid of ['0x10', '0Xff', '1e3', '1E10', '1.5', '+1.0', 'Infinity', 'NaN', '12px', '--5']) {
+      expect(() => timestampToDate(invalid)).toThrow('numérico');
+    }
+  });
+  it('classifies negative seconds and milliseconds by magnitude', () => {
+    expect(timestampToDate('-1').getTime()).toBe(-1_000);
+    expect(timestampToDate('-1700000000').getTime()).toBe(-1_700_000_000_000);
+    expect(timestampToDate('-1700000000000').getTime()).toBe(-1_700_000_000_000);
+  });
 });
 
 describe('diff tools', () => {
@@ -64,5 +95,28 @@ describe('diff tools', () => {
 
   it('normalizes JSON before comparison', () => {
     expect(normalizeJsonForDiff('{"ok":true}')).toBe('{\n  "ok": true\n}');
+  });
+  it('treats CRLF and LF inputs as identical', () => {
+    expect(diffLines('one\r\ntwo\r\n', 'one\ntwo\n')).toEqual([
+      { kind: 'same', value: 'one' },
+      { kind: 'same', value: 'two' },
+      { kind: 'same', value: '' },
+    ]);
+    expect(diffLines('a\rb', 'a\nb')).toEqual([
+      { kind: 'same', value: 'a' },
+      { kind: 'same', value: 'b' },
+    ]);
+  });
+  it('rejects excessively large comparisons before allocating the matrix', () => {
+    const big = `${'x\n'.repeat(2_500)}end`;
+    expect(() => diffLines(big, 'short')).toThrow(/líneas/);
+    expect(() => diffLines('short', big)).toThrow(/líneas/);
+  });
+  it('emits unique interface names when keys normalize to the same name', () => {
+    const result = jsonToTypescript('{"user-name":{"id":1},"userName":{"id":2}}');
+    const names = [...result.matchAll(/export interface (\w+)/g)].map((match) => match[1]!);
+    expect(names).toHaveLength(3);
+    expect(new Set(names).size).toBe(names.length);
+    expect(result).toContain('UserName2');
   });
 });

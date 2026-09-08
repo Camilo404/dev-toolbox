@@ -21,6 +21,20 @@ describe('request code generation', () => {
     expect(generateRequestCode(request, 'fetch', true)).toContain('Bearer secret');
   });
 
+  it('generates safe fetch code that does not assume JSON', () => {
+    const result = generateRequestCode(request, 'fetch');
+    expect(result).not.toMatch(/const data = await response\.json\(\);/);
+    expect(result).toContain('if (!response.ok)');
+    expect(result).toContain("response.status === 204");
+    expect(result).toContain("content-type");
+    expect(result).toContain('await response.text()');
+    expect(result).toContain('await response.json()');
+  });
+
+  it('keeps fetch header redaction working with the safe shape', () => {
+    expect(generateRequestCode(request, 'fetch')).not.toContain('Bearer secret');
+    expect(generateRequestCode(request, 'fetch', true)).toContain('Bearer secret');
+  });
   it('generates axios and Python examples', () => {
     expect(generateRequestCode(request, 'axios')).toContain("import axios from 'axios'");
     expect(generateRequestCode(request, 'python')).toContain('requests.request');

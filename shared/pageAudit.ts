@@ -37,13 +37,37 @@ export function auditPage(data: PageInspection): PageFinding[] {
     'https://web.dev/articles/ttfb',
   );
 
-  const vitalsSeen = perf.lcp !== null || perf.cls !== null;
+  const gradeLcp = (lcp: number | null): PageFindingStatus | null => {
+    if (lcp === null) return null;
+    if (lcp > 4000) return 'error';
+    if (lcp > 2500) return 'warning';
+    return 'passed';
+  };
+  const gradeCls = (cls: number | null): PageFindingStatus | null => {
+    if (cls === null) return null;
+    if (cls > 0.25) return 'error';
+    if (cls > 0.1) return 'warning';
+    return 'passed';
+  };
+  const renderGrades = [gradeLcp(perf.lcp), gradeCls(perf.cls)].filter(
+    (grade): grade is PageFindingStatus => grade !== null,
+  );
+  // No sustituir métricas ausentes por 0: un valor ausente no es un aprobado.
+  // Si alguna métrica medida falla, manda el peor resultado; si todas las
+  // medidas pasan pero falta alguna, queda como informativo (no verificado).
+  const renderIncomplete = perf.lcp === null || perf.cls === null;
+  const renderStatus: PageFindingStatus = renderGrades.length === 0
+    ? 'info'
+    : renderGrades.includes('error')
+      ? 'error'
+      : renderGrades.includes('warning')
+        ? 'warning'
+        : renderIncomplete
+          ? 'info'
+          : 'passed';
   add(
     'render-timing', 'Rendimiento',
-    !vitalsSeen ? 'info'
-      : (perf.lcp ?? 0) > 4000 || (perf.cls ?? 0) > 0.25 ? 'error'
-      : (perf.lcp ?? 0) > 2500 || (perf.cls ?? 0) > 0.1 ? 'warning'
-      : 'passed',
+    renderStatus,
     'Métricas de pintado (lab)',
     `FCP ${perf.fcp ?? '—'} ms · LCP ${perf.lcp ?? '—'} ms · CLS ${perf.cls ?? '—'} · DCL ${perf.domContentLoaded} ms · Load ${perf.load} ms`,
     'Objetivos de laboratorio: LCP ≤ 2500 ms, CLS ≤ 0,1. Confirma en campo con PageSpeed Insights / CrUX.',

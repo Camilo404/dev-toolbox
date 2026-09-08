@@ -14,8 +14,41 @@ export function detectTool(value: string): ToolId {
   }
   if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(input)) return 'jwt';
   if (/^https?:\/\//i.test(input) || /^[\w.-]+\.[a-z]{2,}(?:\/|\?|$)/i.test(input)) return 'url';
-  if (/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input) && input.length >= 8) return 'encoders';
+  if (isBase64Like(input)) return 'encoders';
   return 'diff';
+}
+
+function isBase64Like(input: string): boolean {
+  try {
+    if (input.length < 8) return false;
+    if (/\s/.test(input)) return false;
+    if (!/^[A-Za-z0-9+/\-_]*={0,2}$/.test(input)) return false;
+    const padding = input.endsWith('==') ? 2 : input.endsWith('=') ? 1 : 0;
+    if (padding > 0 && input.length % 4 !== 0) return false;
+    const body = padding > 0 ? input.slice(0, -padding) : input;
+    if (body.includes('=')) return false;
+    if (body.length === 0) return false;
+    if (padding === 0 && body.length % 4 === 1) return false;
+    const hasUpper = /[A-Z]/.test(body);
+    const hasLower = /[a-z]/.test(body);
+    const hasDigit = /[0-9]/.test(body);
+    const hasSpecial = /[+/\-_]/.test(body);
+    if (padding === 0 && !hasSpecial) {
+      if (!(hasDigit && (hasUpper || hasLower))) return false;
+    }
+    let normalized = body.replace(/-/g, '+').replace(/_/g, '/');
+    const mod = normalized.length % 4;
+    if (mod === 2) normalized += '==';
+    else if (mod === 3) normalized += '=';
+    if (typeof globalThis.atob === 'function') {
+      globalThis.atob(normalized);
+    } else if (typeof Buffer !== 'undefined') {
+      Buffer.from(normalized, 'base64');
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function queueToolTransfer(toolId: ToolId, value: string): Promise<void> {
