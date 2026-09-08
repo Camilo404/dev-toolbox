@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_STATE, loadState, saveState } from './storage';
+import { DEFAULT_STATE, loadState, sanitizeAppState, saveState } from './storage';
 import type { AppState } from './types';
 
 function cloneDefaultState(): AppState {
-  return { ...DEFAULT_STATE, snippets: [...DEFAULT_STATE.snippets] };
+  return {
+    ...DEFAULT_STATE,
+    snippets: [...DEFAULT_STATE.snippets],
+    colorHistory: [...DEFAULT_STATE.colorHistory],
+    colorPalette: [...DEFAULT_STATE.colorPalette],
+  };
 }
 
 export function useAppState() {
@@ -34,7 +39,7 @@ export function useAppState() {
   useEffect(() => {
     const onChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
       if (area !== 'local' || !changes.devToolboxState?.newValue) return;
-      setStateValue(changes.devToolboxState.newValue as AppState);
+      setStateValue(sanitizeAppState(changes.devToolboxState.newValue));
     };
     browser.storage.onChanged.addListener(onChanged);
     return () => browser.storage.onChanged.removeListener(onChanged);

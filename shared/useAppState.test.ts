@@ -99,4 +99,18 @@ describe('useAppState', () => {
     expect(media.target.removeEventListener.mock.calls[0]![1]).toBe(handler);
     expect(media.handlers).toHaveLength(0);
   });
+
+  it('sanea eventos de storage sync con valores corruptos', async () => {
+    const { addListener } = setupBrowser({ getImpl: () => Promise.resolve({}) });
+    setupMatchMedia();
+    const { result } = renderHook(() => useAppState());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    const onChanged = addListener.mock.calls[0]![0] as (changes: Record<string, { newValue?: unknown }>, area: string) => void;
+    act(() => {
+      onChanged({ devToolboxState: { newValue: { theme: 'rosa', activeTool: 'inexistente', colorHistory: ['#FF0000', 'nope'] } } }, 'local');
+    });
+    expect(result.current.state.theme).toBe('system');
+    expect(result.current.state.activeTool).toBe('json');
+    expect(result.current.state.colorHistory).toEqual(['#ff0000']);
+  });
 });

@@ -6,6 +6,8 @@ import { createTranslator, LanguageProvider, resolveLanguage, useTranslation } f
 import type { ToolId } from '@/shared/types';
 import { LanguageButton, ThemeButton } from '@/shared/ui';
 import { useAppState } from '@/shared/useAppState';
+import { ColorPickerTool } from './tools/ColorPickerTool';
+import { DesignInspectorTool } from './tools/DesignInspectorTool';
 import { DiffTool } from './tools/DiffTool';
 import { EncodersTool } from './tools/EncodersTool';
 import { HashTool } from './tools/HashTool';
@@ -15,9 +17,11 @@ import { JwtTool } from './tools/JwtTool';
 import { NetworkTool } from './tools/NetworkTool';
 import { RegexTool } from './tools/RegexTool';
 import { SeoTool } from './tools/SeoTool';
+import { SiteStorageTool } from './tools/SiteStorageTool';
 import { SnippetsTool } from './tools/SnippetsTool';
 import { TimeUuidTool } from './tools/TimeUuidTool';
 import { UrlTool } from './tools/UrlTool';
+import { VisualA11yTool } from './tools/VisualA11yTool';
 
 interface Seed { value: string; nonce: number; }
 
@@ -97,6 +101,10 @@ export default function App() {
     if (id === 'hash') return <HashTool initialInput={initialInput}/>;
     if (id === 'seo') return <SeoTool/>;
     if (id === 'network') return <NetworkTool/>;
+    if (id === 'color') return <ColorPickerTool state={state} setState={setState} initialInput={initialInput}/>;
+    if (id === 'design') return <DesignInspectorTool initialInput={initialInput || undefined}/>;
+    if (id === 'visual-a11y') return <VisualA11yTool/>;
+    if (id === 'site-storage') return <SiteStorageTool/>;
     return <InspectorTool/>;
   }
 }

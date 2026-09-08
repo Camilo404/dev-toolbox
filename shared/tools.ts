@@ -1,4 +1,4 @@
-import { Braces, ChartNoAxesCombined, Clock3, CodeXml, FileKey2, Fingerprint, GitCompareArrows, Link2, RadioTower, Regex, ScanSearch, TextCursorInput } from 'lucide-react';
+import { Accessibility, Braces, ChartNoAxesCombined, Clock3, CodeXml, Database, FileKey2, Fingerprint, GitCompareArrows, Link2, PencilRuler, Pipette, RadioTower, Regex, ScanSearch, TextCursorInput } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ToolId } from './types';
 import type { Translate, TranslationKey } from './i18n';
@@ -21,6 +21,10 @@ export const TOOLS: ToolDefinition[] = [
   { id: 'inspector', name: 'Page Inspector', shortName: 'Inspector', description: 'Rendimiento, accesibilidad, seguridad y stack de la pestaña.', category: 'Navegador', icon: ScanSearch, color: ICON_CHIP },
   { id: 'seo', name: 'SEO Audit', shortName: 'SEO', description: 'Revisa SEO on-page, social, técnico y para IA.', category: 'Navegador', icon: ChartNoAxesCombined, color: ICON_CHIP },
   { id: 'network', name: 'Network Monitor', shortName: 'Network', description: 'Captura solicitudes de la pestaña activa.', category: 'Navegador', icon: RadioTower, color: ICON_CHIP },
+  { id: 'color', name: 'Color Picker', shortName: 'Color', description: 'Cuentagotas, CSS computado y contraste WCAG.', category: 'Navegador', icon: Pipette, color: ICON_CHIP },
+  { id: 'design', name: 'Design Inspector', shortName: 'Design', description: 'Modelo de caja, tipografía, colores y retícula de espaciado.', category: 'Navegador', icon: PencilRuler, color: ICON_CHIP },
+  { id: 'visual-a11y', name: 'Visual Accessibility', shortName: 'Visual a11y', description: 'Contraste, objetivos táctiles, foco, movimiento y zoom.', category: 'Navegador', icon: Accessibility, color: ICON_CHIP },
+  { id: 'site-storage', name: 'Site Storage', shortName: 'Storage', description: 'Cookies, localStorage y sessionStorage de la pestaña.', category: 'Navegador', icon: Database, color: ICON_CHIP },
   { id: 'json', name: 'JSON & TypeScript', shortName: 'JSON', description: 'Valida, formatea y genera tipos.', category: 'Datos', icon: Braces, color: ICON_CHIP },
   { id: 'jwt', name: 'JWT Inspector', shortName: 'JWT', description: 'Inspecciona tokens y expiración.', category: 'Seguridad', icon: FileKey2, color: ICON_CHIP },
   { id: 'encoders', name: 'Encoders', shortName: 'Encoders', description: 'Base64, URL y entidades HTML.', category: 'Datos', icon: TextCursorInput, color: ICON_CHIP },
@@ -33,6 +37,10 @@ export const TOOLS: ToolDefinition[] = [
 ];
 
 export const getTool = (id: ToolId) => TOOLS.find((tool) => tool.id === id)!;
+
+export function isToolId(value: unknown): value is ToolId {
+  return typeof value === 'string' && TOOLS.some((tool) => tool.id === value);
+}
 
 export const getToolText = (tool: ToolDefinition, t: Translate) => ({
   name: t(`tool.${tool.id}.name` as TranslationKey),

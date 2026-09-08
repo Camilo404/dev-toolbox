@@ -1,3 +1,5 @@
+import { parseColor } from './color';
+import { isToolId } from './tools';
 import type { ToolId, ToolTransfer } from './types';
 
 export const TOOL_TRANSFER_KEY = 'devToolboxTransfer';
@@ -14,6 +16,7 @@ export function detectTool(value: string): ToolId {
   }
   if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(input)) return 'jwt';
   if (/^https?:\/\//i.test(input) || /^[\w.-]+\.[a-z]{2,}(?:\/|\?|$)/i.test(input)) return 'url';
+  if (parseColor(input)) return 'color';
   if (isBase64Like(input)) return 'encoders';
   return 'diff';
 }
@@ -61,6 +64,10 @@ export async function consumeToolTransfer(): Promise<ToolTransfer | null> {
   const transfer = stored[TOOL_TRANSFER_KEY] as ToolTransfer | undefined;
   if (!transfer) return null;
   await browser.storage.local.remove(TOOL_TRANSFER_KEY);
+  if (!transfer || typeof transfer !== 'object' || Array.isArray(transfer)) return null;
+  if (!isToolId(transfer.toolId)) return null;
+  if (typeof transfer.value !== 'string') return null;
+  if (typeof transfer.createdAt !== 'number' || !Number.isFinite(transfer.createdAt)) return null;
   if (Date.now() - transfer.createdAt > 60_000) return null;
   return transfer;
 }

@@ -1,8 +1,17 @@
+import { buildSingleRequestHar, buildRequestSnapshot, requestExportFileName, type RequestExportOptions } from '@/shared/network/export';
 import { buildHar } from '@/shared/network/har';
 import type { NetworkRequest, NetworkResponseBody } from '@/shared/types';
 
 export function downloadHar(requests: NetworkRequest[], title: string, bodies?: Map<string, NetworkResponseBody>) {
   downloadJson(buildHar(requests, title, bodies), `network-${timestamp()}.har`);
+}
+
+export function downloadRequestSnapshot(request: NetworkRequest, options: RequestExportOptions = {}) {
+  downloadJson(buildRequestSnapshot(request, options), requestExportFileName(request, 'json'));
+}
+
+export function downloadSingleRequestHar(request: NetworkRequest, options: RequestExportOptions = {}) {
+  downloadJson(buildSingleRequestHar(request, options), requestExportFileName(request, 'har'));
 }
 
 export function downloadBase64Image(value: string, mimeType: string, requestUrl: string) {

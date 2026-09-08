@@ -22,6 +22,10 @@ const messages = {
     'tool.regex.name': 'Laboratorio Regex', 'tool.regex.short': 'Regex', 'tool.regex.description': 'Prueba patrones, grupos y reemplazos.',
     'tool.url.name': 'Herramientas URL', 'tool.url.short': 'URL', 'tool.url.description': 'Analiza y edita URLs y sus parámetros.',
     'tool.hash.name': 'Generador de hash', 'tool.hash.short': 'Hash', 'tool.hash.description': 'Genera hashes SHA con Web Crypto.',
+    'tool.color.name': 'Cuentagotas web', 'tool.color.short': 'Color', 'tool.color.description': 'Cuentagotas, CSS computado y contraste WCAG.',
+    'tool.design.name': 'Inspector de diseño', 'tool.design.short': 'Diseño', 'tool.design.description': 'Modelo de caja, tipografía, colores y retícula de espaciado.',
+    'tool.visual-a11y.name': 'Accesibilidad visual', 'tool.visual-a11y.short': 'A11y visual', 'tool.visual-a11y.description': 'Contraste, objetivos táctiles, foco, movimiento y zoom.',
+    'tool.site-storage.name': 'Almacenamiento del sitio', 'tool.site-storage.short': 'Almacén', 'tool.site-storage.description': 'Cookies, localStorage y sessionStorage de la pestaña.',
     'tool.snippets.name': 'Fragmentos', 'tool.snippets.short': 'Fragmentos', 'tool.snippets.description': 'Tu biblioteca de código local.',
   },
   en: {
@@ -42,6 +46,10 @@ const messages = {
     'tool.regex.name': 'Regex Playground', 'tool.regex.short': 'Regex', 'tool.regex.description': 'Tests patterns, captured groups, and replacements.',
     'tool.url.name': 'URL Toolbox', 'tool.url.short': 'URL', 'tool.url.description': 'Analyzes and edits URLs and their parameters.',
     'tool.hash.name': 'Hash Generator', 'tool.hash.short': 'Hash', 'tool.hash.description': 'Generates SHA hashes with Web Crypto.',
+    'tool.color.name': 'Web eyedropper', 'tool.color.short': 'Color', 'tool.color.description': 'Eyedropper, computed CSS, and WCAG contrast.',
+    'tool.design.name': 'Design inspector', 'tool.design.short': 'Design', 'tool.design.description': 'Box model, typography, colors, and spacing grid.',
+    'tool.visual-a11y.name': 'Visual accessibility', 'tool.visual-a11y.short': 'Visual a11y', 'tool.visual-a11y.description': 'Contrast, touch targets, focus, motion, and zoom.',
+    'tool.site-storage.name': 'Site storage', 'tool.site-storage.short': 'Storage', 'tool.site-storage.description': 'Cookies, localStorage, and sessionStorage of the tab.',
     'tool.snippets.name': 'Snippets', 'tool.snippets.short': 'Snippets', 'tool.snippets.description': 'Your local code library.',
   },
 } as const;

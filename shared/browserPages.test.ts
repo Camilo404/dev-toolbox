@@ -34,6 +34,26 @@ describe('isProtectedPageUrl', () => {
     expect(isProtectedPageUrl('  CHROME://settings/  ')).toBe(true);
     expect(isProtectedPageUrl('View-Source:https://example.com/')).toBe(true);
     expect(isProtectedPageUrl('DATA:text/plain,hola')).toBe(true);
+    expect(isProtectedPageUrl('  RESOURCE://gre/x  ')).toBe(true);
+  });
+
+  it('bloquea esquemas internos de Firefox/Edge no inyectables', () => {
+    for (const url of [
+      'resource://gre/modules/AppConstants.sys.mjs',
+      'jar:file:///C:/x.jar!/content.js',
+      'edge-search://local-ntp/',
+      'moz-safe-about:home',
+    ]) {
+      expect(isProtectedPageUrl(url)).toBe(true);
+    }
+  });
+
+  it('trata entradas no-string y vacias como protegidas (fail-closed)', () => {
+    expect(isProtectedPageUrl(undefined)).toBe(true);
+    expect(isProtectedPageUrl(null)).toBe(true);
+    expect(isProtectedPageUrl(42)).toBe(true);
+    expect(isProtectedPageUrl('')).toBe(true);
+    expect(isProtectedPageUrl('   ')).toBe(true);
   });
 
   it('no bloquea URLs web válidas aunque mencionen esos nombres', () => {

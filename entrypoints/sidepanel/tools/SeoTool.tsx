@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ExternalLink, Info, RefreshCw, SearchCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Info, RefreshCw, SearchCheck, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isProtectedPageUrl } from '@/shared/browserPages';
 import { auditSeo, calculateSeoScore, scoreByCategory, sortFindings } from '@/shared/seoAudit';
@@ -13,6 +13,14 @@ import {
 } from '@/shared/seoPixels';
 import type { SeoCategory, SeoFinding, SeoPageData, SeoProbe, SeoSnapshot } from '@/shared/types';
 import { CopyButton, ErrorMessage, ToolHeader } from '@/shared/ui';
+import {
+  buildSocialPreviewExport,
+  buildSocialPreviewFilename,
+  findMissingOpenGraph,
+  findMissingTwitter,
+  resolveSocialPreviews,
+  truncateText,
+} from './socialPreview';
 
 type SeoView = 'Resumen' | SeoCategory;
 const VIEWS: SeoView[] = ['Resumen', 'Esencial', 'Contenido', 'Técnico', 'Social', 'IA'];
@@ -291,7 +299,7 @@ export function SeoTool() {
   };
 
   return <>
-    <ToolHeader title="SEO Audit" description="Auditoría on-page, social, técnica y para motores de IA de la pestaña activa. El análisis del DOM es local; el sondeo de red (robots.txt, sitemap, cabeceras) lo hace la extensión." actions={<button className="btn-primary" onClick={() => void inspect()} disabled={loading}>{loading ? <RefreshCw className="animate-spin" size={16}/> : <SearchCheck size={16}/>}Auditar pestaña</button>}/>
+    <ToolHeader title="SEO Audit" description="Auditoría on-page, social, técnica y para motores de IA de la pestaña activa, con vista previa de Google, Facebook y X. El análisis del DOM es local; el sondeo de red (robots.txt, sitemap, cabeceras) lo hace la extensión." actions={<button className="btn-primary" onClick={() => void inspect()} disabled={loading}>{loading ? <RefreshCw className="animate-spin" size={16}/> : <SearchCheck size={16}/>}Auditar pestaña</button>}/>
     {error && <ErrorMessage message={error}/>}
     {!data && !error && <EmptyState/>}
     {data && <div className="space-y-4">
@@ -326,6 +334,7 @@ export function SeoTool() {
       </section>
 
       {(view === 'Resumen' || view === 'Contenido') && <HeadingTree headings={data.headings}/>}
+      {(view === 'Resumen' || view === 'Social') && <SocialPreviews data={data}/>}
       {(view === 'Resumen' || view === 'Social') && <SocialData data={data}/>}
     </div>}
   </>;
@@ -411,6 +420,104 @@ function FindingCard({ finding }: { finding: SeoFinding }) {
 
 function HeadingTree({ headings }: { headings: SeoSnapshot['headings'] }) {
   return <section className="card p-4"><h2 className="mb-3 font-bold">Jerarquía de encabezados</h2>{headings.length ? <ol className="space-y-1.5">{headings.map((heading, index) => <li className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60" style={{ marginLeft: `${Math.min(heading.level - 1, 4) * 12}px` }} key={`${heading.level}-${heading.text}-${index}`}><span className="font-mono text-xs font-bold text-brand-600">H{heading.level}</span><span>{heading.text || <i className="text-slate-400">Vacío</i>}</span></li>)}</ol> : <p className="text-sm text-slate-400">No se encontraron encabezados.</p>}</section>;
+}
+
+function SocialPreviews({ data }: { data: SeoSnapshot }) {
+  const previews = useMemo(() => resolveSocialPreviews(data), [data]);
+  const missingOg = useMemo(() => findMissingOpenGraph(data), [data]);
+  const missingTwitter = useMemo(() => findMissingTwitter(data), [data]);
+  const exportJson = useMemo(() => buildSocialPreviewExport(data), [data]);
+  const filename = useMemo(() => buildSocialPreviewFilename(data.url), [data]);
+  const [downloadError, setDownloadError] = useState('');
+
+  const downloadJson = () => {
+    if (!exportJson) return;
+    try {
+      setDownloadError('');
+      const blob = new Blob([exportJson], { type: 'application/json' });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      setDownloadError('No se pudo generar el archivo JSON.');
+    }
+  };
+
+  return <section className="card p-4" aria-label="Vista previa social">
+    <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="font-bold">Vista previa social</h2>
+        <p className="mt-1 text-xs leading-5 text-slate-500">Cómo se verá esta página al compartirla en Facebook y X, con los mismos datos OG/Twitter auditados arriba. Solo DOM local: las imágenes se muestran como URL, sin descargarlas.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <CopyButton value={exportJson} label="Copiar JSON social" />
+        <button className="btn-secondary" onClick={downloadJson}><Download size={16} />JSON</button>
+      </div>
+    </div>
+    {downloadError && <div className="mb-3"><ErrorMessage message={downloadError} /></div>}
+    <div className="grid gap-4 xl:grid-cols-2">
+      <SocialPreviewCard
+        title="Facebook · Open Graph"
+        previewTitle={previews.facebook.title}
+        previewDescription={previews.facebook.description}
+        previewImage={previews.facebook.image}
+        previewUrl={previews.facebook.url}
+        missing={missingOg}
+      />
+      <SocialPreviewCard
+        title="X · Twitter Card"
+        previewTitle={previews.twitter.title}
+        previewDescription={previews.twitter.description}
+        previewImage={previews.twitter.image}
+        previewUrl={previews.twitter.url}
+        missing={missingTwitter}
+        badge={previews.twitter.card || undefined}
+      />
+    </div>
+  </section>;
+}
+
+function SocialPreviewCard({
+  title,
+  previewTitle,
+  previewDescription,
+  previewImage,
+  previewUrl,
+  missing,
+  badge,
+}: {
+  title: string;
+  previewTitle: string;
+  previewDescription: string;
+  previewImage: string;
+  previewUrl: string;
+  missing: string[];
+  badge?: string;
+}) {
+  return <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h3 className="text-sm font-bold">{title}</h3>
+      {badge && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-500 dark:bg-white/10">{badge}</span>}
+    </div>
+    <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+      <div className="grid min-h-24 place-items-center bg-slate-100 px-3 py-4 text-center dark:bg-slate-800">
+        {previewImage
+          ? <p className="break-all font-mono text-[11px] text-slate-500">{previewImage}</p>
+          : <p className="text-xs text-slate-400">Sin imagen social</p>}
+      </div>
+      <div className="p-3">
+        <p className="break-words text-sm font-bold">{previewTitle || 'Sin título'}</p>
+        <p className="mt-1 break-words text-xs leading-5 text-slate-500">{previewDescription ? truncateText(previewDescription, 200) : 'Sin descripción'}</p>
+        <p className="mt-2 truncate font-mono text-[11px] uppercase text-slate-400">{previewUrl}</p>
+      </div>
+    </div>
+    {missing.length > 0 && <p className="mt-2 text-xs text-amber-600">Faltan: {missing.join(', ')}</p>}
+  </section>;
 }
 
 function SocialData({ data }: { data: SeoSnapshot }) {

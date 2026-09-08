@@ -10,12 +10,14 @@ const BLOCKED_SCHEMES = new Set([
   'chrome-native',
   'chrome-untrusted',
   'edge',
+  'edge-search',
   'brave',
   'opera',
   'arc',
   'vivaldi',
   'about',
   'moz-extension',
+  'moz-safe-about',
   'safari-web-extension',
   'devtools',
   'view-source',
@@ -23,10 +25,12 @@ const BLOCKED_SCHEMES = new Set([
   'blob',
   'filesystem',
   'javascript',
+  'resource',
+  'jar',
   'file',
 ]);
 
-export function isProtectedPageUrl(url: string): boolean {
+export function isProtectedPageUrl(url: unknown): boolean {
   if (typeof url !== 'string') return true;
   const trimmed = url.trim();
   if (!trimmed) return true;

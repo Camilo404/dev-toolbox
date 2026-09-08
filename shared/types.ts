@@ -1,4 +1,4 @@
-export type ToolId = 'json' | 'jwt' | 'encoders' | 'time-uuid' | 'diff' | 'regex' | 'url' | 'hash' | 'snippets' | 'inspector' | 'seo' | 'network';
+export type ToolId = 'json' | 'jwt' | 'encoders' | 'time-uuid' | 'diff' | 'regex' | 'url' | 'hash' | 'snippets' | 'inspector' | 'seo' | 'network' | 'color' | 'design' | 'visual-a11y' | 'site-storage';
 export type Theme = 'light' | 'dark' | 'system';
 export type LanguagePreference = 'system' | 'es' | 'en';
 
@@ -13,11 +13,13 @@ export interface Snippet {
 }
 
 export interface AppState {
-  version: 2;
+  version: 3;
   theme: Theme;
   language: LanguagePreference;
   activeTool: ToolId;
   snippets: Snippet[];
+  colorHistory: string[];
+  colorPalette: string[];
 }
 
 export interface InspectCookie {

@@ -2,18 +2,19 @@ import { Activity, CircleAlert, Download, FileJson2, Info, ShieldAlert, X } from
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatBytes } from '@/shared/format';
 import { generateRequestCode, type CodeLanguage } from '@/shared/network/codegen';
+import { validateSingleRequest } from '@/shared/network/export';
 import type { NetworkHeader, NetworkRequest, NetworkResponseBody } from '@/shared/types';
 import { CodeBlock, JsonCode } from './CodeBlock';
 import { CopyTextButton } from './CopyTextButton';
-import { downloadBase64Image } from './download';
+import { downloadBase64Image, downloadRequestSnapshot, downloadSingleRequestHar } from './download';
 import { formatDuration, isJsonMime, isRenderableImageMime, safeUrl, statusStyle, typeLabel } from './presentation';
 
-export type DetailTab = 'overview' | 'headers' | 'payload' | 'response' | 'code';
+export type DetailTab = 'overview' | 'headers' | 'payload' | 'response' | 'code' | 'export';
 
 const TABS: { id: DetailTab; label: string }[] = [
   { id: 'overview', label: 'Resumen' }, { id: 'headers', label: 'Cabeceras' },
   { id: 'payload', label: 'Payload' }, { id: 'response', label: 'Response' },
-  { id: 'code', label: 'Código' },
+  { id: 'code', label: 'Código' }, { id: 'export', label: 'Exportar' },
 ];
 
 export function NetworkRequestDetails({ request, tab, onTab, onClose, getBody }: {
@@ -33,6 +34,7 @@ export function NetworkRequestDetails({ request, tab, onTab, onClose, getBody }:
         {tab === 'payload' && <Payload request={request}/>} 
         {tab === 'response' && <ResponseViewer request={request} getBody={getBody}/>} 
         {tab === 'code' && <CodeGenerator request={request}/>} 
+        {tab === 'export' && <RequestExport request={request} getBody={getBody}/>}
       </div>
     </section>
   </div>;
@@ -85,6 +87,56 @@ function CodeGenerator({ request }: { request: NetworkRequest }) {
   const [includeSensitive, setIncludeSensitive] = useState(false);
   const code = useMemo(() => generateRequestCode(request, language, includeSensitive), [includeSensitive, language, request]);
   return <div className="space-y-3"><div className="flex flex-wrap items-center gap-2"><div className="segmented">{(['curl', 'fetch', 'axios', 'python'] as CodeLanguage[]).map((item) => <button className={`segmented-btn ${language === item ? 'segmented-btn-active' : ''}`} key={item} onClick={() => setLanguage(item)}>{item === 'python' ? 'Python' : item === 'fetch' ? 'Fetch' : item === 'axios' ? 'Axios' : 'cURL'}</button>)}</div><label className="ml-auto flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" checked={includeSensitive} onChange={(event) => setIncludeSensitive(event.target.checked)}/>Incluir headers sensibles</label><CopyTextButton value={code} label="Copiar código"/></div>{!includeSensitive && <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"><ShieldAlert className="shrink-0" size={15}/>Authorization, Cookie, Proxy-Authorization y X-API-Key se omiten por defecto.</div>}<CodeBlock value={code}/></div>;
+}
+
+function RequestExport({ request, getBody }: { request: NetworkRequest; getBody: (requestId: string) => Promise<NetworkResponseBody> }) {
+  const [includeSensitive, setIncludeSensitive] = useState(false);
+  const [includeBody, setIncludeBody] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const validationErrors = useMemo(() => validateSingleRequest(request), [request]);
+  const canIncludeBody = request.responseBody?.state === 'available';
+  const exportable = validationErrors.length === 0;
+
+  const resolveBody = async (): Promise<NetworkResponseBody | undefined> => {
+    if (!includeBody || !canIncludeBody) return undefined;
+    const body = await getBody(request.id);
+    if (body.state !== 'available' || body.text === undefined) {
+      throw new Error(body.reason || 'El cuerpo de esta respuesta no está disponible.');
+    }
+    return body;
+  };
+
+  const runExport = async (kind: 'snapshot' | 'har') => {
+    if (!exportable || busy) return;
+    if ((includeSensitive || includeBody) && !window.confirm('La exportación incluirá datos potencialmente sensibles. Es un archivo local y no se envía a ningún servidor. ¿Deseas continuar?')) return;
+    setBusy(true);
+    setError('');
+    try {
+      const responseBody = await resolveBody();
+      if (kind === 'snapshot') downloadRequestSnapshot(request, { includeSensitive, responseBody, title: request.url });
+      else downloadSingleRequestHar(request, { includeSensitive, responseBody, title: request.url });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'No fue posible exportar la petición.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="space-y-3">
+    <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs leading-5 text-blue-800 dark:border-blue-500/20 dark:bg-blue-950/20 dark:text-blue-200"><Info className="mt-0.5 shrink-0" size={14}/><p>Exportación local: genera un archivo en tu equipo sin enviar datos a ningún servidor y sin permisos nuevos. Los secretos se redactan por defecto.</p></div>
+    {!includeSensitive && <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"><ShieldAlert className="shrink-0" size={15}/>Authorization, Cookie, Proxy-Authorization y X-API-Key se guardan como [redacted] salvo opt-in explícito.</div>}
+    {!exportable && <div role="alert" className="rounded-xl border border-red-200 bg-red-50/70 p-3 text-xs leading-5 text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-200"><p className="font-bold">Esta petición no se puede exportar:</p><ul className="mt-1 list-disc pl-5">{validationErrors.map((message) => <li key={message}>{message}</li>)}</ul></div>}
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 text-xs text-slate-600 dark:border-white/10 dark:text-slate-300">
+      <label className="flex items-center gap-2"><input type="checkbox" checked={includeSensitive} onChange={(event) => setIncludeSensitive(event.target.checked)} disabled={!exportable}/>Incluir headers sensibles sin redactar</label>
+      <label className={`flex items-center gap-2 ${canIncludeBody ? '' : 'opacity-50'}`} title={canIncludeBody ? 'Incluir el cuerpo disponible en la exportación' : 'Solo disponible cuando el body fue capturado en memoria'}><input type="checkbox" checked={includeBody} onChange={(event) => setIncludeBody(event.target.checked)} disabled={!exportable || !canIncludeBody}/>Incluir cuerpo de respuesta {canIncludeBody ? '' : '(no capturado)'}</label>
+    </div>
+    {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50/70 p-3 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      <button className="btn-secondary" onClick={() => void runExport('snapshot')} disabled={!exportable || busy}><FileJson2 size={15}/>{busy ? 'Exportando…' : 'Snapshot JSON'}</button>
+      <button className="btn-secondary" onClick={() => void runExport('har')} disabled={!exportable || busy}><Download size={15}/>{busy ? 'Exportando…' : 'HAR individual'}</button>
+    </div>
+  </div>;
 }
 
 function ImageResponse({ body, mimeType = 'image/png', url }: { body: string; mimeType?: string; url: string }) {

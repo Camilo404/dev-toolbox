@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { detectTool } from './smartInput';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { consumeToolTransfer, detectTool } from './smartInput';
 
 describe('smart input detection', () => {
   it.each([
@@ -33,5 +33,44 @@ describe('smart input detection', () => {
     expect(detectTool('100%_off')).toBe('diff');
     expect(() => detectTool('====')).not.toThrow();
     expect(detectTool('====')).toBe('diff');
+  });
+
+  it('routes CSS colors to the color tool', () => {
+    expect(detectTool('#ff0000')).toBe('color');
+    expect(detectTool('rgb(255, 0, 0)')).toBe('color');
+    expect(detectTool('red')).toBe('color');
+  });
+});
+
+describe('consumeToolTransfer', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function mockTransfer(stored: unknown) {
+    const get = vi.fn(() => Promise.resolve({ devToolboxTransfer: stored }));
+    const remove = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('browser', { storage: { local: { get, remove } } });
+    return { get, remove };
+  }
+
+  it('rechaza transfers con toolId invalido sin romper el shell', async () => {
+    mockTransfer({ toolId: 'inexistente', value: 'x', createdAt: Date.now() });
+    await expect(consumeToolTransfer()).resolves.toBeNull();
+  });
+
+  it('rechaza transfers con forma rota o expirados', async () => {
+    mockTransfer(null);
+    await expect(consumeToolTransfer()).resolves.toBeNull();
+    mockTransfer({ toolId: 'json', value: 42, createdAt: Date.now() });
+    await expect(consumeToolTransfer()).resolves.toBeNull();
+    mockTransfer({ toolId: 'json', value: '{}', createdAt: Date.now() - 61_000 });
+    await expect(consumeToolTransfer()).resolves.toBeNull();
+  });
+
+  it('acepta un transfer valido', async () => {
+    const now = Date.now();
+    mockTransfer({ toolId: 'color', value: '#ff0000', createdAt: now });
+    await expect(consumeToolTransfer()).resolves.toEqual({ toolId: 'color', value: '#ff0000', createdAt: now });
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_STATE, loadState } from './storage';
+import { DEFAULT_STATE, loadState, sanitizeAppState, saveState } from './storage';
 import { TOOLS } from './tools';
 
 function mockGet(impl: () => Promise<Record<string, unknown>>) {
@@ -62,5 +62,40 @@ describe('loadState', () => {
     const state = await loadState();
     expect(state.theme).toBe(DEFAULT_STATE.theme);
     expect(state.language).toBe(DEFAULT_STATE.language);
+  });
+
+  it('sanitizeAppState sanea eventos de sync sin lanzar', () => {
+    expect(sanitizeAppState(null)).toEqual(DEFAULT_STATE);
+    expect(sanitizeAppState([])).toEqual(DEFAULT_STATE);
+    const sanitized = sanitizeAppState({
+      theme: 'rosa',
+      language: 'fr',
+      activeTool: 'inexistente',
+      snippets: 'no-array',
+      colorHistory: ['#FF0000', 'nope'],
+      colorPalette: [42],
+    });
+    expect(sanitized.theme).toBe('system');
+    expect(sanitized.language).toBe('system');
+    expect(sanitized.activeTool).toBe('json');
+    expect(sanitized.snippets).toEqual([]);
+    expect(sanitized.colorHistory).toEqual(['#ff0000']);
+    expect(sanitized.colorPalette).toEqual([]);
+    expect(sanitized.version).toBe(3);
+  });
+
+  it('saveState sanea theme/activeTool invalidos antes de persistir', async () => {
+    const get = vi.fn(() => Promise.resolve({}));
+    const set = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('browser', { storage: { local: { get, set } } });
+    await saveState({
+      ...DEFAULT_STATE,
+      theme: 'rosa' as unknown as typeof DEFAULT_STATE.theme,
+      activeTool: 'inexistente' as unknown as typeof DEFAULT_STATE.activeTool,
+    });
+    const firstCall = set.mock.calls[0] as unknown[] | undefined;
+    const arg = ((firstCall?.[0] ?? {}) as Record<string, { theme: string; activeTool: string } | undefined>);
+    expect(arg.devToolboxState?.theme).toBe('system');
+    expect(arg.devToolboxState?.activeTool).toBe('json');
   });
 });

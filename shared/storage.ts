@@ -1,25 +1,24 @@
-import { TOOLS } from './tools';
-import type { AppState, Snippet, ToolId } from './types';
+import { sanitizeColorHistory, sanitizeColorPalette } from './color';
+import { isToolId } from './tools';
+import type { AppState, Snippet } from './types';
 
 const STORAGE_KEY = 'devToolboxState';
 
 export const DEFAULT_STATE: AppState = {
-  version: 2,
+  version: 3,
   theme: 'system',
   language: 'system',
   activeTool: 'json',
   snippets: [],
+  colorHistory: [],
+  colorPalette: [],
 };
 
 function cloneDefaultState(): AppState {
-  return { ...DEFAULT_STATE, snippets: [] };
+  return { ...DEFAULT_STATE, snippets: [], colorHistory: [], colorPalette: [] };
 }
 
-const TOOL_IDS = new Set<string>(TOOLS.map((tool) => tool.id));
-
-function isToolId(value: unknown): value is ToolId {
-  return typeof value === 'string' && TOOL_IDS.has(value);
-}
+export { isToolId };
 
 function isSnippet(value: unknown): value is Snippet {
   if (!value || typeof value !== 'object') return false;
@@ -38,6 +37,20 @@ function isSnippet(value: unknown): value is Snippet {
   );
 }
 
+export function sanitizeAppState(input: unknown): AppState {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return cloneDefaultState();
+  const partial = input as Partial<AppState>;
+  return {
+    version: 3,
+    theme: partial.theme === 'light' || partial.theme === 'dark' || partial.theme === 'system' ? partial.theme : DEFAULT_STATE.theme,
+    language: partial.language === 'es' || partial.language === 'en' || partial.language === 'system' ? partial.language : DEFAULT_STATE.language,
+    activeTool: isToolId(partial.activeTool) ? partial.activeTool : DEFAULT_STATE.activeTool,
+    snippets: Array.isArray(partial.snippets) ? partial.snippets.filter(isSnippet) : [],
+    colorHistory: sanitizeColorHistory(partial.colorHistory),
+    colorPalette: sanitizeColorPalette(partial.colorPalette),
+  };
+}
+
 export async function loadState(): Promise<AppState> {
   let stored: unknown;
   try {
@@ -46,18 +59,9 @@ export async function loadState(): Promise<AppState> {
   } catch {
     return cloneDefaultState();
   }
-  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return cloneDefaultState();
-
-  const partial = stored as Partial<AppState>;
-  return {
-    version: 2,
-    theme: partial.theme === 'light' || partial.theme === 'dark' || partial.theme === 'system' ? partial.theme : DEFAULT_STATE.theme,
-    language: partial.language === 'es' || partial.language === 'en' || partial.language === 'system' ? partial.language : DEFAULT_STATE.language,
-    activeTool: isToolId(partial.activeTool) ? partial.activeTool : DEFAULT_STATE.activeTool,
-    snippets: Array.isArray(partial.snippets) ? partial.snippets.filter(isSnippet) : [],
-  };
+  return sanitizeAppState(stored);
 }
 
 export async function saveState(state: AppState): Promise<void> {
-  await browser.storage.local.set({ [STORAGE_KEY]: state });
+  await browser.storage.local.set({ [STORAGE_KEY]: sanitizeAppState(state) });
 }
