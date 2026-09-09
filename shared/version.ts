@@ -6,7 +6,7 @@
 // keep in sync with package.json "version" (locked by shared/version.test.ts).
 declare const __APP_VERSION__: string | undefined;
 
-const FALLBACK_VERSION = '0.1.2';
+const FALLBACK_VERSION = '0.1.3';
 
 export const APP_VERSION: string =
   typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : FALLBACK_VERSION;
