@@ -78,9 +78,10 @@ export function mapDisplayToImage(displayOffset: number, displaySize: number, na
   if (!Number.isFinite(displayOffset) || !Number.isFinite(displaySize) || !Number.isFinite(naturalSize)) return 0;
   if (displaySize <= 0 || naturalSize <= 0) return 0;
   const ratio = naturalSize / displaySize;
-  const mapped = Math.floor(displayOffset * ratio);
+  const mapped = Math.round(displayOffset * ratio);
+  const maxIndex = Math.max(0, Math.ceil(naturalSize) - 1);
   if (mapped < 0) return 0;
-  if (mapped >= naturalSize) return Math.max(0, Math.floor(naturalSize) - 1);
+  if (mapped > maxIndex) return maxIndex;
   return mapped;
 }
 

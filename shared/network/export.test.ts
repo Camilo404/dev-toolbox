@@ -1,12 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NetworkRequest } from '../types';
 import {
   buildRequestSnapshot,
   buildSingleRequestHar,
+  ExportBudgetError,
+  exportHarWithBodiesGuarded,
   isExportableRequest,
+  isSensitiveHeader,
   REDACTED_VALUE,
   requestExportFileName,
   sanitizeRequestForExport,
+  sanitizeRequestsForExport,
+  SENSITIVE_HEADERS,
   serializeRequestSnapshot,
   serializeSingleRequestHar,
   validateSingleRequest,
@@ -130,5 +135,67 @@ describe('request export file names', () => {
     const weird = requestExportFileName({ ...baseRequest, id: '../../A B', url: 'https://x.test/a' }, 'har');
     expect(weird).not.toMatch(/\.\.|\s|\//);
     expect(weird.endsWith('.har')).toBe(true);
+  });
+});
+
+describe('bulk export privacy', () => {
+  it('exposes the single sensitive-header source including set-cookie', () => {
+    for (const name of ['authorization', 'cookie', 'cookie2', 'set-cookie', 'set-cookie2', 'proxy-authorization', 'proxy-authenticate', 'x-api-key', 'x-api-secret', 'x-auth-token', 'x-access-token', 'api-key']) {
+      expect(SENSITIVE_HEADERS.has(name)).toBe(true);
+      expect(isSensitiveHeader(name)).toBe(true);
+      expect(isSensitiveHeader(name.toUpperCase())).toBe(true);
+    }
+    expect(isSensitiveHeader('content-type')).toBe(false);
+  });
+
+  it('redacts set-cookie response headers by default', () => {
+    const withCookies: NetworkRequest = {
+      ...baseRequest,
+      responseHeaders: [{ name: 'Set-Cookie', value: 'session=abc; Path=/' }],
+    };
+    const redacted = sanitizeRequestForExport(withCookies);
+    expect(redacted.responseHeaders[0]!.value).toBe(REDACTED_VALUE);
+    expect(sanitizeRequestForExport(withCookies, true).responseHeaders[0]!.value).toBe('session=abc; Path=/');
+  });
+
+  it('sanitizeRequestsForExport deep-clones and redacts request and response', () => {
+    const requests: NetworkRequest[] = [{ ...baseRequest, responseHeaders: [{ name: 'Set-Cookie', value: 's=1' }] }];
+    const sanitized = sanitizeRequestsForExport(requests, false);
+    expect(sanitized[0]!.requestHeaders.find((header) => header.name === 'Authorization')?.value).toBe(REDACTED_VALUE);
+    expect(sanitized[0]!.responseHeaders[0]!.value).toBe(REDACTED_VALUE);
+    // Source untouched (deep clone).
+    expect(requests[0]!.requestHeaders.find((header) => header.name === 'Authorization')?.value).toBe('Bearer secret');
+    const included = sanitizeRequestsForExport(requests, true);
+    expect(included[0]!.requestHeaders.find((header) => header.name === 'Authorization')?.value).toBe('Bearer secret');
+  });
+
+  it('flags redacted single-request HAR exports', () => {
+    const har = buildSingleRequestHar(baseRequest);
+    expect((har.log as Record<string, unknown>)._redacted).toBe(true);
+    expect(JSON.stringify(har.log.creator)).toContain('redacted');
+  });
+
+  it('guards bulk body export by count and bytes with progress', async () => {
+    const one: NetworkRequest = { ...baseRequest, id: 'a', responseBody: { state: 'available', capturedSize: 10 } };
+    const two: NetworkRequest = { ...baseRequest, id: 'b', responseBody: { state: 'available', capturedSize: 10 } };
+    const getBody = vi.fn(async (id: string) => ({ state: 'available' as const, text: `body-${id}` }));
+    const seen: [number, number][] = [];
+    const bodies = await exportHarWithBodiesGuarded([one, two], getBody, { onProgress: (done, total) => { seen.push([done, total]); } });
+    expect(bodies.size).toBe(2);
+    expect(getBody).toHaveBeenCalledTimes(2);
+    // Sequential: first call resolves before the second starts (single-threaded awaits in order).
+    expect(getBody.mock.calls[0]![0]).toBe('a');
+    expect(seen).toEqual([[1, 2], [2, 2]]);
+  });
+
+  it('rejects over-budget bulk exports naming counts and bytes', async () => {
+    const many: NetworkRequest[] = Array.from({ length: 5 }, (_, index) => ({
+      ...baseRequest, id: `r-${index}`, responseBody: { state: 'available' as const, capturedSize: 1024 },
+    }));
+    const getBody = vi.fn(async () => ({ state: 'available' as const, text: 'x' }));
+    await expect(exportHarWithBodiesGuarded(many, getBody, { maxBodies: 2 })).rejects.toBeInstanceOf(ExportBudgetError);
+    await expect(exportHarWithBodiesGuarded(many, getBody, { maxBodies: 2 })).rejects.toThrow(/5 cuerpos/);
+    expect(getBody).not.toHaveBeenCalled();
+    await expect(exportHarWithBodiesGuarded(many, getBody, { maxBytes: 100 })).rejects.toThrow(/bytes/);
   });
 });

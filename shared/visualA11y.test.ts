@@ -11,15 +11,20 @@ import {
   buildVisualMarkdown,
   calculateVisualScore,
   contrastRatio,
+  countUnmeasurableSamples,
   gradeTextContrast,
   isLargeText,
+  isUnmeasurableBackground,
+  parseRgb,
   relativeLuminance,
   requiredContrastRatio,
+  resolveEffectiveColors,
   roundRatio,
   sanitizeMotion,
   sanitizeRgb,
   sanitizeSnapshot,
   sortVisualFindings,
+  suggestContrastFix,
 } from './visualA11y';
 
 const BLACK = { r: 0, g: 0, b: 0 };
@@ -49,6 +54,7 @@ describe('visualA11y contrast', () => {
     expect(isLargeText(19, 700)).toBe(true);
     expect(isLargeText(19, 400)).toBe(false);
     expect(isLargeText(12, 700)).toBe(false);
+    expect(isLargeText(18.6, 700)).toBe(true);
     expect(requiredContrastRatio(true)).toBe(3);
     expect(requiredContrastRatio(false)).toBe(4.5);
     expect(gradeTextContrast(2.9, true)).toBe('error');
@@ -57,6 +63,45 @@ describe('visualA11y contrast', () => {
     expect(gradeTextContrast(4.5, false)).toBe('warning');
     expect(gradeTextContrast(7, false)).toBe('passed');
     expect(gradeTextContrast(Number.NaN, false)).toBe('info');
+  });
+
+  it('parsea rgb con alfa en sintaxis moderna', () => {
+    expect(parseRgb('rgb(255, 0, 0)')).toEqual({ r: 255, g: 0, b: 0, a: 1 });
+    expect(parseRgb('rgba(255, 0, 0, 0.5)')).toEqual({ r: 255, g: 0, b: 0, a: 0.5 });
+    expect(parseRgb('rgb(255 0 0 / 0.5)')).toEqual({ r: 255, g: 0, b: 0, a: 0.5 });
+    expect(parseRgb('rgb(255 0 0 / 50%)')).toEqual({ r: 255, g: 0, b: 0, a: 0.5 });
+    expect(parseRgb('red')).toBeNull();
+  });
+
+  it('detecta fondos no medibles', () => {
+    expect(isUnmeasurableBackground('linear-gradient(red, blue)')).toBe(true);
+    expect(isUnmeasurableBackground('url(image.jpg)')).toBe(true);
+    expect(isUnmeasurableBackground('color-mix(in srgb, red, blue)')).toBe(true);
+    expect(isUnmeasurableBackground('rgb(255, 255, 255)')).toBe(false);
+  });
+
+  it('compone la cadena de fondos con alfa', () => {
+    const { bg } = resolveEffectiveColors({ r: 0, g: 0, b: 0 }, [{ r: 255, g: 0, b: 0, a: 0.5 }]);
+    expect(bg.r).toBeGreaterThan(200);
+    const opaque = resolveEffectiveColors({ r: 0, g: 0, b: 0 }, [{ r: 255, g: 255, b: 255, a: 1 }]);
+    expect(opaque.bg).toEqual({ r: 255, g: 255, b: 255 });
+  });
+
+  it('no descarta muestras no medibles: las cuenta como info', () => {
+    const samples = [
+      { id: 'u1', selector: 'p', tag: 'p', text: 'x', fontSizePx: 14, fontWeight: 400, fg: { r: 0, g: 0, b: 0 }, bg: { r: 255, g: 255, b: 255 }, unmeasurable: true, bgSource: 'gradient' },
+    ];
+    expect(countUnmeasurableSamples(samples)).toBe(1);
+    expect(analyzeTextSamples(samples)).toEqual([]);
+    expect(auditTextContrast(samples).severity).toBe('info');
+    expect(auditTextContrast(samples).detail).toContain('no medible');
+  });
+
+  it('sugiere un fix de contraste en ≤20 pasos', () => {
+    const suggestion = suggestContrastFix({ r: 119, g: 119, b: 119 }, { r: 255, g: 255, b: 255 }, 4.5);
+    expect(suggestion).not.toBeNull();
+    expect(suggestion!.ratio).toBeGreaterThanOrEqual(4.5);
+    expect(suggestContrastFix({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }, 4.5)).toBeNull();
   });
 
   it('audita contraste: error cuando falla AA, warning cuando solo falla AAA', () => {

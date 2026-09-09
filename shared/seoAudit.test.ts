@@ -189,4 +189,51 @@ describe('SEO audit', () => {
     } as SeoSnapshot;
     expect(find(unrelated, 'title-h1')?.status).toBe('info');
   });
+
+  it('valida el valor de twitter:card', () => {
+    const invalid = { ...healthyPage, twitter: { ...healthyPage.twitter, 'twitter:card': 'foto' } };
+    expect(find(invalid, 'twitter-card')?.status).toBe('warning');
+    expect(find(invalid, 'twitter-card')?.detail).toContain('foto');
+  });
+
+  it('detecta noindex sin coma obligatoria', () => {
+    expect(find({ ...healthyPage, robots: 'index noindex' }, 'robots')?.status).toBe('error');
+    expect(find({ ...healthyPage, robots: 'index, noindex' }, 'robots')?.status).toBe('error');
+  });
+
+  it('ignora encabezados vacíos en saltos y crea reglas N1', () => {
+    const withEmpty = { ...healthyPage, headings: [{ level: 1, text: 'A' }, { level: 2, text: '' }, { level: 4, text: 'B' }] } as SeoSnapshot;
+    expect(find(withEmpty, 'headings-empty')?.status).toBe('warning');
+    const dupH2 = { ...healthyPage, headings: [{ level: 1, text: 'A' }, { level: 2, text: 'Guía' }, { level: 2, text: 'guía' }] } as SeoSnapshot;
+    expect(find(dupH2, 'headings-duplicate-h2')?.status).toBe('info');
+  });
+
+  it('valida hreflang absoluto y lista malas entradas', () => {
+    const bad = { ...healthyPage, hreflang: [{ lang: 'es', href: '/es' }, { lang: 'x-default', href: 'https://example.com/' }] };
+    expect(find(bad, 'hreflang')?.status).toBe('warning');
+    expect(find(bad, 'hreflang')?.detail).toContain('/es');
+  });
+
+  it('trata guion bajo como info, no warning', () => {
+    expect(find({ ...healthyPage, url: 'https://example.com/mi_pagina' }, 'descriptive-url')?.status).toBe('info');
+  });
+
+  it('ignora tracking params al comparar canónica', () => {
+    const withUtm = { ...healthyPage, url: 'https://example.com/guias/seo?utm_source=x', canonical: 'https://example.com/guias/seo' };
+    expect(find(withUtm, 'canonical-target')?.status).toBe('passed');
+  });
+
+  it('avisa con cadena de redirects larga', () => {
+    const longChain = { ...healthyPage, probe: withProbe({ http: { ...healthyProbe.http, status: 200, redirected: true, finalUrl: 'https://example.com/x' } }) };
+    (longChain.probe.http as { chainLength?: number }).chainLength = 3;
+    expect(find(longChain, 'http-status')?.status).toBe('warning');
+  });
+
+  it('usa fallback de titleWidthPx cuando falta', () => {
+    const raw = { ...healthyPage } as unknown as Record<string, unknown>;
+    delete raw.titleWidthPx;
+    delete raw.descriptionWidthPx;
+    expect(() => auditSeo(raw as unknown as SeoSnapshot)).not.toThrow();
+    expect(find(raw as unknown as SeoSnapshot, 'title')?.status).toBeDefined();
+  });
 });

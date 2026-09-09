@@ -1,0 +1,50 @@
+name: CI
+
+# Verifica cada push y cada pull request sobre `main`. El workflow de release
+# repite estos pasos, pero para entonces el tag ya está empujado: este es el
+# que debe detectar los fallos antes.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm compile
+
+      - name: Test
+        run: pnpm test
+
+      # El zip de Chromium valida el manifest y detecta roturas de build que
+      # ni el type check ni las pruebas ven.
+      - name: Build
+        run: pnpm build

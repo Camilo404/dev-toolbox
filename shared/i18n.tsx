@@ -3,14 +3,22 @@ import type { LanguagePreference } from './types';
 
 export type Language = 'en' | 'es';
 
-const messages = {
+export const messages = {
   es: {
     'common.copy': 'Copiar', 'common.copied': 'Copiado', 'common.copyError': 'Error al copiar', 'common.clipboardError': 'No se pudo acceder al portapapeles',
-    'common.lightTheme': 'Usar tema claro', 'common.darkTheme': 'Usar tema oscuro', 'common.result': 'Resultado', 'common.input': 'Entrada', 'common.clear': 'Limpiar',
+    'common.result': 'Resultado', 'common.input': 'Entrada', 'common.clear': 'Limpiar',
+    'common.errorTitle': 'Algo salió mal', 'common.errorRetry': 'Reintentar',
+    'common.themeSystem': 'sistema', 'common.themeLight': 'claro', 'common.themeDark': 'oscuro',
+    'common.themeCycle': 'Tema: {current}. Cambiar a {next}.',
+    'common.languageAuto': 'automático', 'common.languageEs': 'español', 'common.languageEn': 'inglés',
+    'common.languageCycle': 'Idioma: {current}. Cambiar a {next}.',
+    'common.saveErrorQuota': 'Se alcanzó el límite de almacenamiento local: los últimos cambios no se guardaron. Exporta y elimina fragmentos para liberar espacio.',
+    'common.saveErrorUnknown': 'No se pudieron guardar los últimos cambios. Se perderán al cerrar el panel.',
     'shell.searchPaste': 'Buscar o pegar contenido', 'shell.tools': 'Herramientas', 'shell.localOnly': 'Todo funciona localmente',
-    'shell.workspace': 'Espacio de trabajo', 'shell.commands': 'Comandos', 'shell.commandPalette': 'Paleta de comandos', 'shell.close': 'Cerrar', 'shell.smartInput': 'Entrada inteligente',
+    'shell.commands': 'Comandos', 'shell.commandPalette': 'Paleta de comandos', 'shell.close': 'Cerrar', 'shell.smartInput': 'Entrada inteligente',
     'shell.searchTool': 'Buscar herramienta…', 'shell.pasteContent': 'Pega JSON, JWT, URL, Base64, timestamp o texto…', 'shell.detected': 'Detectado: {tool}', 'shell.openIn': 'Abrir en {tool}',
-    'popup.openWorkspace': 'Abrir espacio de trabajo', 'popup.tools': 'Herramientas', 'popup.paste': 'Pega JSON, JWT, URL o texto…',
+    'shell.unknownTool': 'Herramienta desconocida', 'shell.noResults': 'Sin resultados para esa búsqueda.',
+    'popup.openWorkspace': 'Abrir espacio de trabajo', 'popup.tools': 'Herramientas', 'popup.paste': 'Pega JSON, JWT, URL o texto…', 'popup.openError': 'No se pudo abrir la herramienta.',
     'tool.inspector.name': 'Inspector de página', 'tool.inspector.short': 'Inspector', 'tool.inspector.description': 'Rendimiento, accesibilidad, seguridad y stack de la pestaña.',
     'tool.seo.name': 'Auditoría SEO', 'tool.seo.short': 'SEO', 'tool.seo.description': 'Revisa SEO on-page, social, técnico y para IA.',
     'tool.network.name': 'Monitor de red', 'tool.network.short': 'Red', 'tool.network.description': 'Captura solicitudes de la pestaña activa.',
@@ -30,11 +38,19 @@ const messages = {
   },
   en: {
     'common.copy': 'Copy', 'common.copied': 'Copied', 'common.copyError': 'Copy failed', 'common.clipboardError': 'Could not access the clipboard',
-    'common.lightTheme': 'Use light theme', 'common.darkTheme': 'Use dark theme', 'common.result': 'Result', 'common.input': 'Input', 'common.clear': 'Clear',
+    'common.result': 'Result', 'common.input': 'Input', 'common.clear': 'Clear',
+    'common.errorTitle': 'Something went wrong', 'common.errorRetry': 'Retry',
+    'common.themeSystem': 'system', 'common.themeLight': 'light', 'common.themeDark': 'dark',
+    'common.themeCycle': 'Theme: {current}. Switch to {next}.',
+    'common.languageAuto': 'automatic', 'common.languageEs': 'Spanish', 'common.languageEn': 'English',
+    'common.languageCycle': 'Language: {current}. Switch to {next}.',
+    'common.saveErrorQuota': 'Local storage is full: the latest changes were not saved. Export and delete snippets to free up space.',
+    'common.saveErrorUnknown': 'The latest changes could not be saved. They will be lost when you close the panel.',
     'shell.searchPaste': 'Search or paste content', 'shell.tools': 'Tools', 'shell.localOnly': 'Everything works locally',
-    'shell.workspace': 'Workspace', 'shell.commands': 'Commands', 'shell.commandPalette': 'Command palette', 'shell.close': 'Close', 'shell.smartInput': 'Smart input',
+    'shell.commands': 'Commands', 'shell.commandPalette': 'Command palette', 'shell.close': 'Close', 'shell.smartInput': 'Smart input',
     'shell.searchTool': 'Search tools…', 'shell.pasteContent': 'Paste JSON, JWT, URL, Base64, timestamp, or text…', 'shell.detected': 'Detected: {tool}', 'shell.openIn': 'Open in {tool}',
-    'popup.openWorkspace': 'Open workspace', 'popup.tools': 'Tools', 'popup.paste': 'Paste JSON, JWT, URL, or text…',
+    'shell.unknownTool': 'Unknown tool', 'shell.noResults': 'No results for that search.',
+    'popup.openWorkspace': 'Open workspace', 'popup.tools': 'Tools', 'popup.paste': 'Paste JSON, JWT, URL, or text…', 'popup.openError': 'Could not open the tool.',
     'tool.inspector.name': 'Page Inspector', 'tool.inspector.short': 'Inspector', 'tool.inspector.description': 'Performance, accessibility, security, and stack of the tab.',
     'tool.seo.name': 'SEO Audit', 'tool.seo.short': 'SEO', 'tool.seo.description': 'Reviews on-page, social, technical, and AI-search SEO.',
     'tool.network.name': 'Network Monitor', 'tool.network.short': 'Network', 'tool.network.description': 'Captures requests from the active tab.',
@@ -54,7 +70,7 @@ const messages = {
   },
 } as const;
 
-export type TranslationKey = keyof typeof messages.es;
+export type TranslationKey = keyof typeof messages.es & keyof typeof messages.en;
 export type Translate = (key: TranslationKey, values?: Record<string, string | number>) => string;
 
 export const detectLanguage = (): Language => {
@@ -66,11 +82,13 @@ export const detectLanguage = (): Language => {
 export const resolveLanguage = (preference: LanguagePreference): Language => preference === 'system' ? detectLanguage() : preference;
 
 export const createTranslator = (language: Language): Translate => (key, values) => {
-  const text = String(messages[language][key]);
+  const catalog = messages[language] as Record<string, string | undefined>;
+  const fallback = messages.es as Record<string, string | undefined>;
+  const text = catalog[key] ?? fallback[key] ?? key;
   return Object.entries(values ?? {}).reduce<string>((current, [name, value]) => current.replaceAll(`{${name}}`, String(value)), text);
 };
 
-const LanguageContext = createContext<Language>('es');
+export const LanguageContext = createContext<Language>('es');
 export const LanguageProvider = LanguageContext.Provider;
 export const useLanguage = () => useContext(LanguageContext);
 

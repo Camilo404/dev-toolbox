@@ -13,7 +13,9 @@ export interface Snippet {
 }
 
 export interface AppState {
-  version: 3;
+  // Widened from the `3` literal so stored payloads from older/newer
+  // versions typecheck; runtime stamping uses CURRENT_STATE_VERSION.
+  version: number;
   theme: Theme;
   language: LanguagePreference;
   activeTool: ToolId;
@@ -85,6 +87,8 @@ export interface PageInspection {
     fcp: number | null;
     lcp: number | null;
     cls: number | null;
+    inp?: number | null;
+    observationMs?: number;
     longTasks: number;
     longTaskTime: number;
     jsHeapUsedMb: number | null;
@@ -291,6 +295,18 @@ export interface NetworkRequest {
   requestHeaders: NetworkHeader[];
   responseHeaders: NetworkHeader[];
   requestBody?: string;
+  hasBinaryRequestBody?: boolean;
+  requestBodyPlaceholderBytes?: number;
+  redirectLeg?: number;
+  timings?: {
+    blocked?: number;
+    dns?: number;
+    connect?: number;
+    ssl?: number;
+    send?: number;
+    wait?: number;
+    receive?: number;
+  };
   encodedDataLength?: number;
   cdpRequestId?: string;
   protocol?: string;
@@ -328,3 +344,14 @@ export type NetworkMessage =
   | { type: 'network:update'; tabId: number; request: NetworkRequest }
   | { type: 'network:body-state'; tabId: number; requestId: string; body: NetworkResponseBody }
   | { type: 'network:cleared'; tabId: number };
+
+// Additive contract for wave B1: shape of the `network:snapshot`
+// response. `epoch`/`wasRestarted` let the UI notice a service-worker
+// restart that wiped the in-memory capture.
+export interface NetworkSnapshot {
+  recording: boolean;
+  captureBodies: boolean;
+  requests: NetworkRequest[];
+  epoch?: number;
+  wasRestarted?: boolean;
+}

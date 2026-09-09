@@ -48,7 +48,7 @@ describe('useAppState', () => {
     expect(result.current.state).toEqual(DEFAULT_STATE);
   });
 
-  it('no persiste el estado por defecto antes de que termine la carga', async () => {
+  it('aplica tras la carga las actualizaciones previas a ready y persiste una sola vez', async () => {
     let resolveGet!: (v: Record<string, unknown>) => void;
     const { set } = setupBrowser({ getImpl: () => new Promise((r) => {
       resolveGet = r;
@@ -63,10 +63,30 @@ describe('useAppState', () => {
       resolveGet({});
     });
     await waitFor(() => expect(result.current.ready).toBe(true));
-    expect(set).not.toHaveBeenCalled();
+    expect(result.current.state.theme).toBe('dark');
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
   });
 
-  it('captura fallos de save sin unhandled rejection y actualiza el estado', async () => {
+  it('aplica en orden las actualizaciones previas a ready', async () => {
+    let resolveGet!: (v: Record<string, unknown>) => void;
+    setupBrowser({ getImpl: () => new Promise((r) => {
+      resolveGet = r;
+    }) });
+    setupMatchMedia();
+    const { result } = renderHook(() => useAppState());
+    act(() => {
+      result.current.setState((current) => ({ ...current, theme: 'dark' }));
+      result.current.setState((current) => ({ ...current, language: 'en' }));
+    });
+    act(() => {
+      resolveGet({});
+    });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.state.theme).toBe('dark');
+    expect(result.current.state.language).toBe('en');
+  });
+
+  it('captura fallos de save sin unhandled rejection y expone lastError', async () => {
     const { set } = setupBrowser({
       getImpl: () => Promise.resolve({}),
       setImpl: () => Promise.reject(new Error('cuota')),
@@ -74,12 +94,45 @@ describe('useAppState', () => {
     setupMatchMedia();
     const { result } = renderHook(() => useAppState());
     await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.lastError).toBeNull();
     act(() => {
       result.current.setState({ ...DEFAULT_STATE, theme: 'dark' });
     });
     expect(result.current.state.theme).toBe('dark');
     await Promise.resolve();
     expect(set).toHaveBeenCalled();
+    await waitFor(() => expect(result.current.lastError).toBe('unknown'));
+    set.mockImplementation(() => Promise.resolve());
+    act(() => {
+      result.current.setState((current) => ({ ...current, theme: 'light' }));
+    });
+    await waitFor(() => expect(result.current.lastError).toBeNull());
+  });
+
+  it('distingue el fallo por cuota del resto', async () => {
+    setupBrowser({
+      getImpl: () => Promise.resolve({}),
+      setImpl: () => Promise.reject(new Error('QUOTA_BYTES quota exceeded')),
+    });
+    setupMatchMedia();
+    const { result } = renderHook(() => useAppState());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => {
+      result.current.setState({ ...DEFAULT_STATE, theme: 'dark' });
+    });
+    await waitFor(() => expect(result.current.lastError).toBe('quota'));
+  });
+
+  it('sincroniza document.documentElement.lang con el idioma resuelto', async () => {
+    setupBrowser({ getImpl: () => Promise.resolve({}) });
+    setupMatchMedia();
+    const { result } = renderHook(() => useAppState());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(document.documentElement.lang).toBe('en');
+    act(() => {
+      result.current.setState((current) => ({ ...current, language: 'es' }));
+    });
+    expect(document.documentElement.lang).toBe('es');
   });
 
   it('suscribe matchMedia una sola vez al ciclar temas y retira el handler exacto', async () => {

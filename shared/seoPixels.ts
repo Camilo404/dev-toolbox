@@ -11,6 +11,7 @@ function charEm(char: string): number {
   if (char === ' ') return 0.26;
   if (NARROW.has(char)) return 0.28;
   if (WIDE.has(char)) return 0.83;
+  if (/\p{Script=Han}|\p{Extended_Pictographic}/u.test(char)) return 1.0;
   if (/[A-ZÁÉÍÓÚÑÜ]/.test(char)) return 0.67;
   if (/[0-9]/.test(char)) return 0.55;
   return 0.5;

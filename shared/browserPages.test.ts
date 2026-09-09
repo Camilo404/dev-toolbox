@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProtectedPageUrl } from './browserPages';
+import { explainInjectionError, isProtectedPageUrl, isStoreListingUrl } from './browserPages';
 
 describe('isProtectedPageUrl', () => {
   it('bloquea esquemas internos del navegador', () => {
@@ -67,5 +67,29 @@ describe('isProtectedPageUrl', () => {
     ]) {
       expect(isProtectedPageUrl(url)).toBe(false);
     }
+  });
+
+  it('bloquea nuevos esquemas brave-search, chrome-devtools, wyciwyg y reader', () => {
+    expect(isProtectedPageUrl('brave-search://local-ntp/')).toBe(true);
+    expect(isProtectedPageUrl('chrome-devtools://devtools/bundled/inspector.html')).toBe(true);
+    expect(isProtectedPageUrl('wyciwyg://example.com/')).toBe(true);
+    expect(isProtectedPageUrl('reader://example.com/article')).toBe(true);
+  });
+
+  it('detecta páginas de tienda', () => {
+    expect(isStoreListingUrl('https://chromewebstore.google.com/detail/abc')).toBe(true);
+    expect(isStoreListingUrl('https://addons.mozilla.org/en-US/firefox/addon/ublock/')).toBe(true);
+    expect(isStoreListingUrl('https://example.com/')).toBe(false);
+    expect(isStoreListingUrl(null)).toBe(false);
+  });
+
+  it('explica errores de inyección con códigos', () => {
+    expect(explainInjectionError({ message: 'Missing host permission' }).code).toBe('missing-host-permission');
+    expect(explainInjectionError({ message: 'Cannot access contents of url' }).code).toBe('cannot-access');
+    expect(explainInjectionError({ message: 'chromewebstore page' }).code).toBe('store-listing');
+    expect(explainInjectionError(new Error('opaque origin')).code).toBe('opaque-origin');
+    expect(explainInjectionError(null).code).toBe('unknown');
+    expect(explainInjectionError({ message: 'x' }).es).toBeTruthy();
+    expect(explainInjectionError({ message: 'x' }).en).toBeTruthy();
   });
 });

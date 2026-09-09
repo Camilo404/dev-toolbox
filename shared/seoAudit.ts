@@ -1,22 +1,32 @@
-import type { SeoCategory, SeoFinding, SeoFindingStatus, SeoSnapshot } from './types';
+import type { SeoCategory, SeoFinding, SeoFindingStatus, SeoPageData, SeoSnapshot } from './types';
 import {
   SERP_DESC_MAX_PX,
   SERP_DESC_MIN_PX,
   SERP_DESC_MOBILE_MAX_PX,
   SERP_TITLE_MAX_PX,
   SERP_TITLE_MIN_PX,
+  descriptionWidthPx as measureDescriptionWidth,
+  titleWidthPx as measureTitleWidth,
 } from './seoPixels';
+import { isAbsoluteHttpUrl, isValidTwitterCard, stripTrackingParams } from './socialMeta';
+
+export { isAbsoluteHttpUrl, isValidTwitterCard, stripTrackingParams };
 
 const CATEGORIES: SeoCategory[] = ['Esencial', 'Contenido', 'Técnico', 'Social', 'IA'];
 
-// Tipos que siguen generando resultados enriquecidos en Google (los tipos
-// descontinuados se detectan en el recolector del DOM).
+// Tipos que siguen generando resultados enriquecidos visuales en Google.
+// `Person`, `WebSite` y `ProfilePage` son útiles para IA/conocimiento pero
+// no producen rich results visuales: van en AI_USEFUL_SCHEMA.
 const RICH_RESULT_SCHEMA = new Set([
   'Article', 'NewsArticle', 'BlogPosting', 'Product', 'ProductGroup', 'Recipe',
   'Review', 'AggregateRating', 'VideoObject', 'Event', 'JobPosting', 'Organization',
   'LocalBusiness', 'Store', 'Restaurant', 'BreadcrumbList', 'Dataset', 'Book',
-  'SoftwareApplication', 'MobileApplication', 'Movie', 'ProfilePage', 'QAPage',
-  'Person', 'WebSite',
+  'SoftwareApplication', 'MobileApplication', 'Movie', 'QAPage',
+]);
+
+const AI_USEFUL_SCHEMA = new Set([
+  'Person', 'WebSite', 'ProfilePage', 'Organization', 'Article', 'BlogPosting',
+  'NewsArticle', 'BreadcrumbList',
 ]);
 
 function result(
@@ -34,7 +44,8 @@ function result(
 
 function normalizeUrl(value: string): string {
   try {
-    const url = new URL(value);
+    const cleaned = stripTrackingParams(value);
+    const url = new URL(cleaned);
     return `${url.protocol}//${url.host.toLowerCase()}${url.pathname.replace(/\/+$/, '') || '/'}${url.search}`;
   } catch {
     return value.trim().replace(/\/+$/, '');
@@ -51,16 +62,19 @@ function decodedPathLength(pathname: string): number {
   }
 }
 
-export function auditSeo(data: SeoSnapshot): SeoFinding[] {
+export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: number; descriptionWidthPx?: number; probe: SeoSnapshot['probe'] })): SeoFinding[] {
   const findings: SeoFinding[] = [];
   const add = (...args: Parameters<typeof result>) => findings.push(result(...args));
 
   const titleLength = data.title.trim().length;
   const descriptionLength = data.description.trim().length;
+  const tw = (data as { titleWidthPx?: number }).titleWidthPx ?? measureTitleWidth(data.title);
+  const dw = (data as { descriptionWidthPx?: number }).descriptionWidthPx ?? measureDescriptionWidth(data.description);
   const h1 = data.headings.filter((heading) => heading.level === 1);
   const h1Text = h1[0]?.text ?? '';
-  const headingJumps = data.headings.filter(
-    (heading, index) => index > 0 && heading.level > data.headings[index - 1]!.level + 1,
+  const nonEmptyHeadings = data.headings.filter((heading) => heading.text.trim() !== '');
+  const headingJumps = nonEmptyHeadings.filter(
+    (heading, index) => index > 0 && heading.level > nonEmptyHeadings[index - 1]!.level + 1,
   ).length;
   const robots = data.robots.toLowerCase();
   const googlebot = data.metaRobotsGooglebot.toLowerCase();
@@ -75,11 +89,11 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
 
   add(
     'title', 'Esencial',
-    !titleLength ? 'error' : !between(data.titleWidthPx, SERP_TITLE_MIN_PX, SERP_TITLE_MAX_PX) ? 'warning' : 'passed',
+    !titleLength ? 'error' : !between(tw, SERP_TITLE_MIN_PX, SERP_TITLE_MAX_PX) ? 'warning' : 'passed',
     'Título de la página',
     !titleLength
       ? 'No se encontró un elemento <title>.'
-      : `${data.titleWidthPx} px (${titleLength} caracteres): ${data.title}`,
+      : `${tw} px (${titleLength} caracteres): ${data.title}`,
     `Mantén el título entre ${SERP_TITLE_MIN_PX} y ${SERP_TITLE_MAX_PX} px de ancho (≈ 50-60 caracteres). Google trunca por píxeles, no por caracteres; coloca lo importante al principio.`,
     10,
     'https://developers.google.com/search/docs/appearance/title-link',
@@ -88,13 +102,13 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   add(
     'description', 'Esencial',
     !descriptionLength ? 'warning'
-      : data.descriptionWidthPx > SERP_DESC_MAX_PX ? 'warning'
-      : data.descriptionWidthPx < SERP_DESC_MIN_PX ? 'warning'
+      : dw > SERP_DESC_MAX_PX ? 'warning'
+      : dw < SERP_DESC_MIN_PX ? 'warning'
       : 'passed',
     'Meta description',
     !descriptionLength
       ? 'No se encontró una meta description; Google generará un fragmento automático.'
-      : `${data.descriptionWidthPx} px (${descriptionLength} caracteres)${data.descriptionWidthPx > SERP_DESC_MOBILE_MAX_PX ? ' · se truncará en móvil' : ''}: ${data.description}`,
+      : `${dw} px (${descriptionLength} caracteres)${dw > SERP_DESC_MOBILE_MAX_PX ? ' · se truncará en móvil' : ''}: ${data.description}`,
     `Resume el contenido en ≈ ${SERP_DESC_MIN_PX}-${SERP_DESC_MAX_PX} px (≈ 120-160 caracteres). Front-load la palabra clave y el beneficio porque el móvil trunca antes (${SERP_DESC_MOBILE_MAX_PX} px).`,
     8,
     'https://developers.google.com/search/docs/appearance/snippet',
@@ -133,7 +147,7 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
 
   add(
     'robots', 'Esencial',
-    /(?:^|,)\s*noindex\b/.test(robots) || /(?:^|,)\s*noindex\b/.test(googlebot) ? 'error' : 'passed',
+    /(?:^|[\s,])noindex\b/.test(robots) || /(?:^|[\s,])noindex\b/.test(googlebot) ? 'error' : 'passed',
     'Directivas de indexación (meta)',
     data.robots || data.metaRobotsGooglebot
       ? `robots: ${data.robots || '—'}${data.metaRobotsGooglebot ? ` · googlebot: ${data.metaRobotsGooglebot}` : ''}`
@@ -159,18 +173,24 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
     'https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag#xrobotstag',
   );
 
+  const chainLength = (probe.http as { chainLength?: number }).chainLength ?? 0;
+  const probeContext = (probe as { context?: string }).context;
+  const httpDetail = !probe.fetched
+    ? 'No se pudo obtener la respuesta HTTP de la URL.'
+    : `${probe.http.status}${probe.http.redirected ? ` tras redirección a ${probe.http.finalUrl}` : ''}${chainLength ? ` · ${chainLength} salto(s)` : ''}${probeContext ? ` · contexto ${probeContext} (sin cookies: puede diferir de una página con sesión)` : ''}`;
   add(
     'http-status', 'Esencial',
     !probe.fetched ? 'info'
       : probe.http.status >= 400 ? 'error'
+      : chainLength > 2 ? 'warning'
       : probe.http.status >= 300 || probe.http.redirected ? 'warning'
       : probe.http.status === 200 ? 'passed'
       : 'warning',
     'Código de estado HTTP',
-    !probe.fetched ? 'No se pudo obtener la respuesta HTTP de la URL.'
-      : probe.http.redirected ? `${probe.http.status} tras redirección a ${probe.http.finalUrl}`
-      : `${probe.http.status}`,
-    'Sirve la URL canónica con 200. Desde diciembre de 2025 Google puede excluir del renderizado las páginas que no devuelven 200, y cada redirección gasta presupuesto de rastreo.',
+    chainLength > 2 && probe.fetched
+      ? `${httpDetail} · cadena larga: cada redirección gasta presupuesto de rastreo.`
+      : httpDetail,
+    'Sirve la URL canónica con 200 y como máximo 2 redirecciones. El sondeo es anónimo (sin cookies): las páginas con login pueden verse distintas. Desde diciembre de 2025 Google puede excluir del renderizado las páginas que no devuelven 200, y cada redirección gasta presupuesto de rastreo.',
     9,
     'https://developers.google.com/search/docs/crawling-indexing/http-network-errors',
   );
@@ -227,6 +247,33 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
     'Mantén una jerarquía lógica y evita saltar, por ejemplo, de H2 a H4.',
     4,
   );
+
+  const emptyHeadings = data.headings.filter((heading) => heading.text.trim() === '').length;
+  add(
+    'headings-empty', 'Contenido',
+    emptyHeadings ? 'warning' : 'passed',
+    'Encabezados vacíos',
+    emptyHeadings
+      ? `${emptyHeadings} encabezado(s) vacío(s): no aportan estructura y confunden a lectores de pantalla.`
+      : 'Todos los encabezados tienen texto.',
+    'Elimina los encabezados vacíos o dales texto descriptivo; no los uses como espaciadores.',
+    3,
+  );
+
+  const h2Texts = data.headings.filter((heading) => heading.level === 2).map((heading) => heading.text.trim().toLowerCase()).filter(Boolean);
+  const duplicateH2 = h2Texts.length - new Set(h2Texts).size;
+  if (data.headings.length) {
+    add(
+      'headings-duplicate-h2', 'Contenido',
+      duplicateH2 ? 'info' : 'passed',
+      'H2 duplicados',
+      duplicateH2
+        ? `${duplicateH2} texto(s) de H2 repetido(s): divide el contenido con títulos únicos.`
+        : 'Sin H2 duplicados.',
+      'Cada H2 debería describir una sección única; los duplicados diluyen la estructura para Google y para IA.',
+      1,
+    );
+  }
 
   if (h1Text && data.title) {
     const tokenize = (text: string) =>
@@ -335,13 +382,16 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
     || /\/\d{5,}(?:\/|$)/.test(parsedUrl.pathname)
     || /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i.test(parsedUrl.pathname)
     || decodedPathLength(parsedUrl.pathname) > 115
-    || /[_ %]/.test(parsedUrl.pathname)
+    || /[ %]/.test(parsedUrl.pathname)
   );
+  const underscoreOnly = !uglyUrl && !!parsedUrl && /_/.test(parsedUrl.pathname);
   add(
     'descriptive-url', 'Contenido',
-    uglyUrl ? 'warning' : 'passed',
+    uglyUrl ? 'warning' : underscoreOnly ? 'info' : 'passed',
     'URL descriptiva',
-    uglyUrl ? `La URL usa parámetros, IDs o caracteres poco legibles: ${data.url}` : 'La URL es corta y legible.',
+    uglyUrl ? `La URL usa parámetros, IDs o caracteres poco legibles: ${data.url}`
+      : underscoreOnly ? `La URL usa guiones bajos (Google los trata como unidores, no como separadores): ${data.url}`
+      : 'La URL es corta y legible.',
     'Usa rutas cortas con palabras separadas por guiones, sin IDs ni parámetros de seguimiento indexables.',
     4,
     'https://developers.google.com/search/docs/crawling-indexing/url-structure',
@@ -485,12 +535,20 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   if (data.hreflang.length) {
     const selfRef = data.hreflang.some((entry) => normalizeUrl(entry.href) === normalizeUrl(data.url));
     const xDefault = data.hreflang.some((entry) => entry.lang.toLowerCase() === 'x-default');
+    const badHrefs = data.hreflang.filter((entry) => !isAbsoluteHttpUrl(entry.href)).map((entry) => `${entry.lang || '?'}→${entry.href || '(vacío)'}`);
+    const status = !selfRef || !xDefault || badHrefs.length ? 'warning' : 'passed';
+    const parts = [
+      `${data.hreflang.length} variantes`,
+      selfRef ? '' : 'falta la autorreferencia',
+      xDefault ? '' : 'falta x-default',
+      badHrefs.length ? `URL no absolutas: ${badHrefs.slice(0, 5).join(', ')}${badHrefs.length > 5 ? '…' : ''}` : '',
+    ].filter(Boolean);
     add(
       'hreflang', 'Técnico',
-      !selfRef || !xDefault ? 'warning' : 'passed',
+      status,
       'Anotaciones hreflang',
-      `${data.hreflang.length} variantes${selfRef ? '' : ' · falta la autorreferencia'}${xDefault ? '' : ' · falta x-default'}.`,
-      'Cada variante debe incluir un hreflang que se apunte a sí misma, un x-default y URLs absolutas y canónicas (sin redirecciones).',
+      parts.join(' · '),
+      'Cada variante debe incluir un hreflang que se apunte a sí misma, un x-default y URLs absolutas https:// y canónicas (sin redirecciones). Las variantes deben enlazarse de forma recíproca.',
       5,
       'https://developers.google.com/search/docs/specialty/international/localized-versions',
     );
@@ -538,14 +596,14 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   const ogImage = data.openGraph['og:image'] ?? '';
   add(
     'open-graph', 'Social',
-    missingOpenGraph.length ? 'warning' : ogImage && !/^https?:\/\//i.test(ogImage) ? 'warning' : 'passed',
+    missingOpenGraph.length ? 'warning' : ogImage && !isAbsoluteHttpUrl(ogImage) ? 'warning' : 'passed',
     'Open Graph',
     missingOpenGraph.length
       ? `Faltan: ${missingOpenGraph.join(', ')}.`
-      : ogImage && !/^https?:\/\//i.test(ogImage)
+      : ogImage && !isAbsoluteHttpUrl(ogImage)
         ? `og:image no es una URL absoluta: ${ogImage}`
         : 'Están presentes las etiquetas Open Graph principales.',
-    'Declara og:title, og:description, og:image (URL absoluta, ≥ 1200×630) y og:url para controlar las vistas previas.',
+    'Declara og:title, og:description, og:image (URL absoluta; verifica manualmente que mida ≥ 1200×630) y og:url para controlar las vistas previas. Esta auditoría no descarga la imagen.',
     5,
   );
 
@@ -560,14 +618,18 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
 
   const requiredTwitter = ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'];
   const missingTwitter = requiredTwitter.filter((key) => !data.twitter[key]);
+  const twitterCardValue = (data.twitter['twitter:card'] ?? '').trim();
+  const twitterCardInvalid = !missingTwitter.length && twitterCardValue && !isValidTwitterCard(twitterCardValue);
   add(
     'twitter-card', 'Social',
-    missingTwitter.length ? 'warning' : 'passed',
+    missingTwitter.length ? 'warning' : twitterCardInvalid ? 'warning' : 'passed',
     'Twitter Card',
     missingTwitter.length
       ? `Faltan: ${missingTwitter.join(', ')}.`
-      : 'Están presentes las etiquetas principales de Twitter Card.',
-    'Declara twitter:card, title, description e image para las vistas previas en X y otras plataformas.',
+      : twitterCardInvalid
+        ? `twitter:card no válido: «${twitterCardValue}». Usa summary, summary_large_image, app o player.`
+        : 'Están presentes las etiquetas principales de Twitter Card.',
+    'Declara twitter:card (summary, summary_large_image, app o player), title, description e image para las vistas previas en X y otras plataformas.',
     3,
   );
 
@@ -610,12 +672,17 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
     );
 
     const eligible = data.jsonLd.some((item) => item.types.some((type) => RICH_RESULT_SCHEMA.has(type)));
+    const aiUseful = data.jsonLd.some((item) => item.types.some((type) => AI_USEFUL_SCHEMA.has(type)));
     add(
       'structured-data-eligible', 'Social',
       eligible ? 'passed' : 'info',
       'Elegibilidad para resultados enriquecidos',
-      eligible ? 'Hay al menos un tipo que puede generar resultados enriquecidos.' : 'Ningún tipo declarado es elegible para rich results de Google.',
-      'Si el contenido encaja (Article, Product, Recipe, Event, Video…), añade el tipo correspondiente y valídalo con la Prueba de resultados enriquecidos.',
+      eligible
+        ? 'Hay al menos un tipo que puede generar resultados enriquecidos visuales.'
+        : aiUseful
+          ? 'Sin tipos de rich results visuales, pero hay tipos útiles para IA/conocimiento (Person, WebSite, ProfilePage): no generan carrusel visual.'
+          : 'Ningún tipo declarado es elegible para rich results de Google.',
+      'Si el contenido encaja (Article, Product, Recipe, Event, Video…), añade el tipo correspondiente y valídalo con la Prueba de resultados enriquecidos. Person/WebSite/ProfilePage ayudan a IA sin rich result visual.',
       2,
     );
   }
@@ -654,7 +721,7 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
       : 'passed',
     'Contenido en el HTML inicial (SSR)',
     !probe.fetched ? 'No se pudo comparar el HTML de origen con el renderizado.'
-      : `HTML de origen ≈ ${raw} palabras · DOM renderizado ≈ ${rendered} palabras.`,
+      : `HTML de origen ≈ ${raw} palabras · DOM renderizado ≈ ${rendered} palabras (aprox.: cuenta texto oculto e ignora alt).`,
     'La mayoría de rastreadores de IA no ejecutan JavaScript. Renderiza el contenido principal en el servidor o con prerender.',
     5,
   );
@@ -663,10 +730,10 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
   add(
     'answerable-format', 'IA',
     answerable ? 'passed' : 'info',
-    'Formato apto para respuestas de IA',
+    'Formato apto para respuestas de IA (heurística)',
     answerable
       ? 'La página abre con un párrafo-respuesta y usa varios encabezados.'
-      : `El primer párrafo (${data.firstParagraph.length} caracteres) y la estructura de encabezados no siguen el patrón pregunta → respuesta directa.`,
+      : `El primer párrafo (${data.firstParagraph.length} caracteres) y la estructura de encabezados no siguen el patrón pregunta → respuesta directa (heurística: ventana 40–360 caracteres, selector article p / main p / p).`,
     'Empieza cada sección con una respuesta directa de 2-3 frases, usa encabezados en forma de pregunta y HTML semántico (<article>, <section>).',
     3,
   );
@@ -675,7 +742,7 @@ export function auditSeo(data: SeoSnapshot): SeoFinding[] {
 }
 
 export function calculateSeoScore(findings: SeoFinding[]): number {
-  const scored = findings.filter((finding) => finding.status !== 'info');
+  const scored = findings.filter((finding) => finding.status !== 'info' && finding.weight > 0);
   const possible = scored.reduce((sum, finding) => sum + finding.weight, 0);
   if (!possible) return 0;
   const earned = scored.reduce(

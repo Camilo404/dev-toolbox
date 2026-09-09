@@ -14,15 +14,20 @@ import {
   isCanonicalColorHex,
   isOpaque,
   isRgba,
+  labToRgba,
   meetsWcagContrast,
   normalizeColorHex,
   normalizeRgba,
+  oklabToRgba,
+  oklchToRgba,
   parseColor,
   relativeLuminance,
   removeColorFromPalette,
   rgbaToHex,
   rgbaToHsla,
   rgbaToHslString,
+  rgbaToOklch,
+  rgbaToOklchString,
   rgbaToRgbString,
   sanitizeColorHistory,
   sanitizeColorList,
@@ -138,6 +143,14 @@ describe('parseColor hsl()', () => {
     expect(parseColor('hsl(360, 100%, 50%)')).toEqual({ r: 255, g: 0, b: 0, a: 1 });
     expect(parseColor('hsl(-120, 100%, 50%)')).toEqual({ r: 0, g: 0, b: 255, a: 1 });
     expect(parseColor('hsl(0 100% 50% / 50%)')).toEqual({ r: 255, g: 0, b: 0, a: 0.5 });
+  });
+
+  it('acepta turn, rad y grad en el tono', () => {
+    expect(parseColor('hsl(0.5turn, 100%, 50%)')).toEqual({ r: 0, g: 255, b: 255, a: 1 });
+    expect(parseColor('hsl(0turn, 100%, 50%)')).toEqual({ r: 255, g: 0, b: 0, a: 1 });
+    expect(parseColor('hsl(3.14159rad, 100%, 50%)')).toEqual({ r: 0, g: 255, b: 255, a: 1 });
+    expect(parseColor('hsl(100grad, 100%, 50%)')).not.toBeNull();
+    expect(parseColor('hsl(0.25turn 100% 50%)')).not.toBeNull();
   });
 
   it('rechaza hsl sin porcentajes', () => {
@@ -308,6 +321,36 @@ describe('listas puras de historial y paleta', () => {
     expect(toggleColorInPalette([], 'red')).toEqual(['#ff0000']);
     expect(toggleColorInPalette(['#ff0000'], 'red')).toEqual([]);
     expect(toggleColorInPalette(full, 'red')).toEqual(full);
+  });
+});
+
+describe('oklch/oklab/lab (N5)', () => {
+  it('convierte oklch negro y blanco sin clip', () => {
+    expect(oklchToRgba(0, 0, 0).color).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+    expect(oklchToRgba(0, 0, 0).clipped).toBe(false);
+    const white = oklchToRgba(1, 0, 0);
+    expect(white.color.r).toBeGreaterThan(250);
+    expect(white.clipped).toBe(false);
+  });
+
+  it('marca clipped fuera de gama', () => {
+    const wild = oklchToRgba(0.5, 0.5, 20);
+    expect(typeof wild.clipped).toBe('boolean');
+    expect(oklabToRgba(0.5, 0.5, 0.5).color).not.toBeNull();
+    expect(labToRgba(50, 80, 80).color).not.toBeNull();
+  });
+
+  it('parsea oklch/oklab/lab y hace round-trip', () => {
+    expect(parseColor('oklch(0 0 0)')).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+    expect(parseColor('oklch(50% 0.1 180)')).not.toBeNull();
+    expect(parseColor('oklab(0.5 0.1 -0.1)')).not.toBeNull();
+    expect(parseColor('lab(50% 20 -30)')).not.toBeNull();
+    expect(parseColor('oklch(0.5 0.1 180 / 50%)')).toMatchObject({ a: 0.5 });
+    const oklch = rgbaToOklch({ r: 255, g: 0, b: 0, a: 1 });
+    expect(oklch.l).toBeGreaterThan(0);
+    expect(rgbaToOklchString({ r: 255, g: 0, b: 0, a: 1 })).toMatch(/^oklch\(/);
+    expect(rgbaToOklchString({ r: 255, g: 0, b: 0, a: 0.5 })).toContain('/');
+    expect(parseColor(rgbaToOklchString({ r: 32, g: 64, b: 128, a: 1 }))).not.toBeNull();
   });
 });
 

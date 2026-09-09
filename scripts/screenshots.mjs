@@ -94,7 +94,8 @@ try {
 
     await page.goto(panelUrl);
     await page.evaluate((lang) => chrome.storage.local.set({
-      devToolboxState: { version: 2, theme: 'dark', language: lang, activeTool: 'json', snippets: [] },
+      // keep in sync with shared/storage.ts CURRENT_STATE_VERSION (= 3).
+      devToolboxState: { version: 3, theme: 'dark', language: lang, activeTool: 'json', snippets: [], colorHistory: [], colorPalette: [] },
     }), locale);
     await page.goto(panelUrl, { waitUntil: 'load' });
     await page.waitForTimeout(400);

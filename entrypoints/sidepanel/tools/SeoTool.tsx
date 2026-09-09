@@ -1,6 +1,8 @@
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, Info, RefreshCw, SearchCheck, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { isProtectedPageUrl } from '@/shared/browserPages';
+import { explainInjectionError, isProtectedPageUrl, isStoreListingUrl } from '@/shared/browserPages';
+import { downloadText } from '@/shared/download';
+import { useLocalized } from '@/shared/i18n';
 import { auditSeo, calculateSeoScore, scoreByCategory, sortFindings } from '@/shared/seoAudit';
 import {
   SERP_DESC_FONT_PX,
@@ -11,6 +13,7 @@ import {
   titleWidthPx,
   truncateToPx,
 } from '@/shared/seoPixels';
+import { buildAuditFilename } from '@/shared/socialMeta';
 import type { SeoCategory, SeoFinding, SeoPageData, SeoProbe, SeoSnapshot } from '@/shared/types';
 import { CopyButton, ErrorMessage, ToolHeader } from '@/shared/ui';
 import {
@@ -22,8 +25,7 @@ import {
   truncateText,
 } from './socialPreview';
 
-type SeoView = 'Resumen' | SeoCategory;
-const VIEWS: SeoView[] = ['Resumen', 'Esencial', 'Contenido', 'Técnico', 'Social', 'IA'];
+type SeoView = string;
 
 const emptyProbe: SeoProbe = {
   fetched: false,
@@ -125,11 +127,17 @@ async function collectPageData(): Promise<SeoPageData> {
   const htmlLength = document.documentElement.outerHTML.length || 1;
 
   let domDepth = 0;
-  const walk = (element: Element, depth: number) => {
-    if (depth > domDepth) domDepth = depth;
-    for (const child of element.children) walk(child, depth + 1);
-  };
-  try { walk(document.documentElement, 1); } catch { /* árboles patológicos */ }
+  try {
+    const stack: { element: Element; depth: number }[] = [{ element: document.documentElement, depth: 1 }];
+    while (stack.length) {
+      const current = stack.pop()!;
+      if (current.depth > domDepth) domDepth = current.depth;
+      const children = current.element.children;
+      for (let index = 0; index < children.length; index++) {
+        stack.push({ element: children[index] as Element, depth: current.depth + 1 });
+      }
+    }
+  } catch { /* árboles patológicos */ }
 
   const ldParsed = [...document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]')]
     .flatMap((script) => { try { return schemaNodes(JSON.parse(script.textContent ?? '')); } catch { return []; } });
@@ -255,18 +263,24 @@ async function collectPageData(): Promise<SeoPageData> {
 }
 
 export function SeoTool() {
+  const l = useLocalized();
+  const VIEWS: SeoView[] = useMemo(() => [l('Resumen', 'Summary'), 'Esencial', 'Contenido', 'Técnico', 'Social', 'IA'], [l]);
   const [data, setData] = useState<SeoSnapshot | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [view, setView] = useState<SeoView>('Resumen');
+  const [view, setView] = useState<SeoView>(() => l('Resumen', 'Summary'));
   const [onlyIssues, setOnlyIssues] = useState(false);
 
   const findings = useMemo(() => (data ? sortFindings(auditSeo(data)) : []), [data]);
   const score = calculateSeoScore(findings);
   const categoryScores = useMemo(() => scoreByCategory(findings), [findings]);
+  const markdown = useMemo(() => (data ? buildMarkdown(data, findings, score, categoryScores, l) : ''), [data, findings, score, categoryScores, l]);
+  const csv = useMemo(() => buildCsv(findings), [findings]);
+  const jsonExport = useMemo(() => (data ? JSON.stringify({ url: data.url, score, findings, snapshot: data }, null, 2) : ''), [data, findings, score]);
 
+  const isSummary = view === 'Resumen' || view === 'Summary';
   const visibleFindings = findings
-    .filter((finding) => view === 'Resumen' || finding.category === view)
+    .filter((finding) => isSummary || finding.category === view)
     .filter((finding) => !onlyIssues || finding.status === 'error' || finding.status === 'warning');
 
   const inspect = async () => {
@@ -274,10 +288,13 @@ export function SeoTool() {
     setError('');
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id || !tab.url || isProtectedPageUrl(tab.url)) throw new Error('Esta página está protegida por el navegador y no puede auditarse.');
+      if (!tab?.id || !tab.url || isProtectedPageUrl(tab.url)) {
+        if (tab?.url && isStoreListingUrl(tab.url)) throw new Error(explainInjectionError({ message: 'chromewebstore' }).es);
+        throw new Error(l('Esta página está protegida por el navegador y no puede auditarse.', 'This page is protected by the browser and cannot be audited.'));
+      }
       const results = await browser.scripting.executeScript({ target: { tabId: tab.id }, func: collectPageData });
       const pageData = results[0]?.result as SeoPageData | undefined;
-      if (!pageData) throw new Error('La página no devolvió datos para la auditoría.');
+      if (!pageData) throw new Error(l('La página no devolvió datos para la auditoría.', 'The page did not return audit data.'));
       let probe = emptyProbe;
       try {
         probe = (await browser.runtime.sendMessage({ type: 'seo:probe', url: pageData.url })) as SeoProbe;
@@ -288,65 +305,67 @@ export function SeoTool() {
         descriptionWidthPx: descriptionWidthPx(pageData.description),
         probe: probe ?? emptyProbe,
       });
-      setView('Resumen');
+      setView(l('Resumen', 'Summary'));
       setOnlyIssues(false);
     } catch (reason) {
       setData(null);
-      setError(reason instanceof Error ? reason.message : 'No fue posible acceder a la pestaña activa.');
+      setError(explainInjectionError(reason).es);
     } finally {
       setLoading(false);
     }
   };
 
   return <>
-    <ToolHeader title="SEO Audit" description="Auditoría on-page, social, técnica y para motores de IA de la pestaña activa, con vista previa de Google, Facebook y X. El análisis del DOM es local; el sondeo de red (robots.txt, sitemap, cabeceras) lo hace la extensión." actions={<button className="btn-primary" onClick={() => void inspect()} disabled={loading}>{loading ? <RefreshCw className="animate-spin" size={16}/> : <SearchCheck size={16}/>}Auditar pestaña</button>}/>
+    <ToolHeader title={l('Auditoría SEO', 'SEO Audit')} description={l('Auditoría on-page, social, técnica y para motores de IA de la pestaña activa, con vista previa de Google, Facebook y X. El análisis del DOM es local; el sondeo de red (robots.txt, sitemap, cabeceras) lo hace la extensión.', 'On-page, social, technical, and AI-search audit of the active tab, with Google, Facebook, and X previews. DOM analysis is local; the extension performs the network probe (robots.txt, sitemap, headers).')} actions={<button className="btn-primary" onClick={() => void inspect()} disabled={loading}>{loading ? <RefreshCw className="animate-spin" size={16}/> : <SearchCheck size={16}/>}{loading ? l('Auditando…', 'Auditing…') : l('Auditar pestaña', 'Audit tab')}</button>}/>
     {error && <ErrorMessage message={error}/>}
-    {!data && !error && <EmptyState/>}
+    {!data && !error && <EmptyState l={l}/>}
     {data && <div className="space-y-4">
       <section className="card grid gap-5 p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
         <Score value={score}/>
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Resultado para</p>
-          <h2 className="mt-1 truncate text-lg font-extrabold">{data.title || 'Página sin título'}</h2>
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{l('Resultado para', 'Result for')}</p>
+          <h2 className="mt-1 truncate text-lg font-extrabold">{data.title || l('Página sin título', 'Untitled page')}</h2>
           <a className="mt-1 flex items-center gap-1 break-all text-xs text-brand-600 hover:underline" href={data.url} target="_blank" rel="noreferrer">{data.url}<ExternalLink className="shrink-0" size={12}/></a>
-          <p className="mt-2 text-xs text-slate-500">Crédito completo a aprobados, medio a advertencias, cero a errores. Los avisos informativos no puntúan.{!data.probe.fetched && ' El sondeo de red falló: algunas reglas técnicas quedan como informativas.'}</p>
+          <p className="mt-2 text-xs text-slate-500">{l('Crédito completo a aprobados, medio a advertencias, cero a errores. Los avisos informativos no puntúan.', 'Full credit for passes, half for warnings, zero for errors. Informational notices do not score.')}{!data.probe.fetched && l(' El sondeo de red falló: algunas reglas técnicas quedan como informativas.', ' Network probe failed: some technical rules stay informational.')}</p>
         </div>
         <div className="flex flex-col gap-2">
-          <CopyButton value={buildMarkdown(data, findings, score, categoryScores)} label="Copiar informe"/>
-          <CopyButton value={buildCsv(findings)} label="Copiar CSV"/>
+          <CopyButton value={markdown} label={l('Copiar informe', 'Copy report')}/>
+          <CopyButton value={csv} label={l('Copiar CSV', 'Copy CSV')}/>
+          <button className="btn-secondary" onClick={() => downloadText(markdown, buildAuditFilename('seo-audit', data.url, 'md'), 'text/markdown')}><Download size={16}/>{l('Descargar MD', 'Download MD')}</button>
+          <button className="btn-secondary" onClick={() => downloadText(jsonExport, buildAuditFilename('seo-audit', data.url, 'json'), 'application/json')}><Download size={16}/>{l('Descargar JSON', 'Download JSON')}</button>
         </div>
       </section>
 
-      <div className="grid grid-cols-3 gap-3">{statusCount('Errores', findings, 'error')}{statusCount('Advertencias', findings, 'warning')}{statusCount('Aprobados', findings, 'passed')}</div>
+      <div className="grid grid-cols-3 gap-3">{statusCount(l('Errores', 'Errors'), findings, 'error')}{statusCount(l('Advertencias', 'Warnings'), findings, 'warning')}{statusCount(l('Aprobados', 'Passed'), findings, 'passed')}</div>
 
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">{categoryScores.map((entry) => <CategoryScore key={entry.category} entry={entry}/>)}</section>
 
-      <SerpPreview data={data}/>
+      <SerpPreview data={data} l={l}/>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Secciones SEO" className="flex gap-1.5 overflow-x-auto pb-1">{VIEWS.map((item) => <button key={item} onClick={() => setView(item)} className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item}</button>)}</nav>
-        <label className="flex shrink-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><input type="checkbox" className="accent-brand-600" checked={onlyIssues} onChange={(event) => setOnlyIssues(event.target.checked)}/>Solo problemas</label>
+        <nav aria-label={l('Secciones SEO', 'SEO sections')} className="flex gap-1.5 overflow-x-auto pb-1">{VIEWS.map((item) => <button key={item} onClick={() => setView(item)} className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item}</button>)}</nav>
+        <label className="flex shrink-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><input type="checkbox" className="accent-brand-600" checked={onlyIssues} onChange={(event) => setOnlyIssues(event.target.checked)}/>{l('Solo problemas', 'Issues only')}</label>
       </div>
 
-      {view === 'Resumen' && <Overview data={data}/>}
-      <section className="space-y-3" aria-label="Hallazgos SEO">
-        {visibleFindings.length ? visibleFindings.map((finding) => <FindingCard finding={finding} key={finding.id}/>) : <p className="card p-4 text-sm text-slate-400">Sin hallazgos para este filtro.</p>}
+      {isSummary && <Overview data={data} l={l}/>}
+      <section className="space-y-3" aria-label={l('Hallazgos SEO', 'SEO findings')}>
+        {visibleFindings.length ? visibleFindings.map((finding) => <FindingCard finding={finding} key={finding.id} l={l}/>) : <p className="card p-4 text-sm text-slate-400">{l('Sin hallazgos para este filtro.', 'No findings for this filter.')}</p>}
       </section>
 
-      {(view === 'Resumen' || view === 'Contenido') && <HeadingTree headings={data.headings}/>}
-      {(view === 'Resumen' || view === 'Social') && <SocialPreviews data={data}/>}
-      {(view === 'Resumen' || view === 'Social') && <SocialData data={data}/>}
+      {(isSummary || view === 'Contenido') && <HeadingTree headings={data.headings} l={l}/>}
+      {(isSummary || view === 'Social') && <SocialPreviews data={data}/>}
+      {(isSummary || view === 'Social') && <SocialData data={data}/>}
     </div>}
   </>;
 }
 
-function EmptyState() {
-  return <div className="rounded-2xl border border-dashed border-slate-300 py-20 text-center dark:border-slate-700"><SearchCheck className="mx-auto mb-3 text-slate-400" size={36}/><p className="font-semibold">Listo para auditar</p><p className="mt-1 text-sm text-slate-500">El análisis comienza únicamente cuando lo solicitas.</p></div>;
+function EmptyState({ l }: { l: (es: string, en: string) => string }) {
+  return <div className="rounded-2xl border border-dashed border-slate-300 py-20 text-center dark:border-slate-700"><SearchCheck className="mx-auto mb-3 text-slate-400" size={36}/><p className="font-semibold">{l('Listo para auditar', 'Ready to audit')}</p><p className="mt-1 text-sm text-slate-500">{l('El análisis comienza únicamente cuando lo solicitas.', 'Analysis starts only when you ask.')}</p></div>;
 }
 
 function Score({ value }: { value: number }) {
   const tone = value >= 85 ? 'text-emerald-600 border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : value >= 60 ? 'text-amber-600 border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'text-red-600 border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10';
-  return <div className={`grid size-20 shrink-0 place-items-center rounded-full border-4 ${tone}`}><div className="text-center"><strong className="block font-mono text-2xl leading-none">{value}</strong><span className="text-[10px] font-medium uppercase tracking-wide">de 100</span></div></div>;
+  return <div className={`grid size-20 shrink-0 place-items-center rounded-full border-4 ${tone}`}><div className="text-center"><strong className="block font-mono text-2xl leading-none">{value}</strong><span className="text-[10px] font-medium uppercase tracking-wide">/ 100</span></div></div>;
 }
 
 function CategoryScore({ entry }: { entry: { category: SeoCategory; score: number; count: number } }) {
@@ -360,33 +379,38 @@ function statusCount(label: string, findings: SeoFinding[], status: SeoFinding['
   return <div className="card p-3 text-center"><strong className={`text-2xl ${tone}`}>{value}</strong><p className="text-xs text-slate-500">{label}</p></div>;
 }
 
-function SerpPreview({ data }: { data: SeoSnapshot }) {
+type LocalizeFn = (es: string, en: string) => string;
+
+function SerpPreview({ data, l }: { data: SeoSnapshot; l: LocalizeFn }) {
   let host = data.url;
   try { host = new URL(data.url).host; } catch { /* usar la URL completa */ }
-  const title = truncateToPx(data.title || 'Sin título', SERP_TITLE_MAX_PX, SERP_TITLE_FONT_PX);
+  const title = truncateToPx(data.title || l('Sin título', 'Untitled'), SERP_TITLE_MAX_PX, SERP_TITLE_FONT_PX);
   const description = data.description
     ? truncateToPx(data.description, SERP_DESC_MAX_PX, SERP_DESC_FONT_PX)
-    : 'Sin meta description: Google generará un fragmento a partir del contenido.';
+    : l('Sin meta description: Google generará un fragmento a partir del contenido.', 'No meta description: Google will generate a snippet from the content.');
   return <section className="card p-4">
-    <h2 className="mb-3 font-bold">Vista previa en Google</h2>
+    <h2 className="mb-3 font-bold">{l('Vista previa en Google', 'Google preview')}</h2>
     <div className="max-w-xl rounded-lg border border-slate-200 p-4 dark:border-slate-800">
       <p className="truncate text-xs text-slate-600 dark:text-slate-400">{host}</p>
       <p className="mt-1 text-lg leading-snug text-[#1a0dab] dark:text-[#8ab4f8]">{title}</p>
       <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{description}</p>
     </div>
-    <p className="mt-2 text-xs text-slate-500">Título {data.titleWidthPx} px / {SERP_TITLE_MAX_PX} px · Descripción {data.descriptionWidthPx} px / {SERP_DESC_MAX_PX} px. Anchos estimados para la familia Arial.</p>
+    <p className="mt-2 text-xs text-slate-500">{l(`Título ${data.titleWidthPx} px / ${SERP_TITLE_MAX_PX} px · Descripción ${data.descriptionWidthPx} px / ${SERP_DESC_MAX_PX} px. Anchos estimados para la familia Arial.`, `Title ${data.titleWidthPx} px / ${SERP_TITLE_MAX_PX} px · Description ${data.descriptionWidthPx} px / ${SERP_DESC_MAX_PX} px. Estimated widths for Arial.` )}</p>
   </section>;
 }
 
-function Overview({ data }: { data: SeoSnapshot }) {
+function Overview({ data, l }: { data: SeoSnapshot; l: LocalizeFn }) {
+  const chainLength = (data.probe.http as { chainLength?: number }).chainLength ?? 0;
+  const probeContext = (data.probe as { context?: string }).context;
   const metrics: [string, string | number][] = [
-    ['Palabras', data.wordCount],
-    ['Enlaces internos', data.links.internal],
-    ['Enlaces externos', data.links.external],
-    ['Imágenes', data.images.total],
-    ['Encabezados', data.headings.length],
+    [l('Palabras', 'Words'), data.wordCount],
+    [l('Enlaces internos', 'Internal links'), data.links.internal],
+    [l('Enlaces externos', 'External links'), data.links.external],
+    [l('Imágenes', 'Images'), data.images.total],
+    [l('Encabezados', 'Headings'), data.headings.length],
     ['JSON-LD', data.jsonLd.length],
-    ['Estado HTTP', data.probe.fetched ? data.probe.http.status : '—'],
+    [l('Estado HTTP', 'HTTP status'), data.probe.fetched ? `${data.probe.http.status}${chainLength ? ` · ${chainLength} saltos` : ''}` : '—'],
+    [l('Contexto sondeo', 'Probe context'), data.probe.fetched ? (probeContext ?? '—') : '—'],
     ['LCP (ms)', data.vitals.lcp ?? '—'],
     ['CLS', data.vitals.cls ?? '—'],
     ['TTFB (ms)', data.vitals.ttfb ?? '—'],
@@ -396,7 +420,7 @@ function Overview({ data }: { data: SeoSnapshot }) {
   return <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{metrics.map(([label, value]) => <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60" key={label}><span className="text-xs text-slate-500">{label}</span><p className="mt-1 text-xl font-bold">{value}</p></div>)}</section>;
 }
 
-function FindingCard({ finding }: { finding: SeoFinding }) {
+function FindingCard({ finding, l }: { finding: SeoFinding; l: LocalizeFn }) {
   const Icon = finding.status === 'passed' ? CheckCircle2 : finding.status === 'warning' ? AlertTriangle : finding.status === 'info' ? Info : XCircle;
   const tone = finding.status === 'passed' ? 'border-emerald-200/80 text-emerald-600 dark:border-emerald-500/20'
     : finding.status === 'warning' ? 'border-amber-200/80 text-amber-600 dark:border-amber-500/20'
@@ -411,15 +435,15 @@ function FindingCard({ finding }: { finding: SeoFinding }) {
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500 dark:bg-white/10">{finding.category} · peso {finding.weight}</span>
         </div>
         <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">{finding.detail}</p>
-        {finding.status !== 'passed' && <p className="mt-2 text-xs text-slate-500"><b>Cómo mejorarlo:</b> {finding.recommendation}</p>}
-        {finding.docsUrl && <a className="mt-2 inline-flex items-center gap-1 text-xs text-brand-600 hover:underline" href={finding.docsUrl} target="_blank" rel="noreferrer">Documentación<ExternalLink size={11}/></a>}
+        {finding.status !== 'passed' && <p className="mt-2 text-xs text-slate-500"><b>{l('Cómo mejorarlo:', 'How to fix:')}</b> {finding.recommendation}</p>}
+        {finding.docsUrl && <a className="mt-2 inline-flex items-center gap-1 text-xs text-brand-600 hover:underline" href={finding.docsUrl} target="_blank" rel="noreferrer">{l('Documentación', 'Documentation')}<ExternalLink size={11}/></a>}
       </div>
     </div>
   </article>;
 }
 
-function HeadingTree({ headings }: { headings: SeoSnapshot['headings'] }) {
-  return <section className="card p-4"><h2 className="mb-3 font-bold">Jerarquía de encabezados</h2>{headings.length ? <ol className="space-y-1.5">{headings.map((heading, index) => <li className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60" style={{ marginLeft: `${Math.min(heading.level - 1, 4) * 12}px` }} key={`${heading.level}-${heading.text}-${index}`}><span className="font-mono text-xs font-bold text-brand-600">H{heading.level}</span><span>{heading.text || <i className="text-slate-400">Vacío</i>}</span></li>)}</ol> : <p className="text-sm text-slate-400">No se encontraron encabezados.</p>}</section>;
+function HeadingTree({ headings, l }: { headings: SeoSnapshot['headings']; l: LocalizeFn }) {
+  return <section className="card p-4"><h2 className="mb-3 font-bold">{l('Jerarquía de encabezados', 'Heading outline')}</h2>{headings.length ? <ol className="space-y-1.5">{headings.map((heading, index) => <li className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60" style={{ marginLeft: `${Math.min(heading.level - 1, 4) * 12}px` }} key={`${heading.level}-${heading.text}-${index}`}><span className="font-mono text-xs font-bold text-brand-600">H{heading.level}</span><span>{heading.text || <i className="text-slate-400">{l('Vacío', 'Empty')}</i>}</span></li>)}</ol> : <p className="text-sm text-slate-400">{l('No se encontraron encabezados.', 'No headings found.')}</p>}</section>;
 }
 
 function SocialPreviews({ data }: { data: SeoSnapshot }) {
@@ -529,7 +553,7 @@ function MetaSection({ title, values }: { title: string; values: Record<string, 
 }
 
 function buildCsv(findings: SeoFinding[]): string {
-  const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  const escape = (value: string) => `"${value.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
   const rows = findings.map((finding) => [finding.id, finding.category, finding.status, String(finding.weight), finding.title, finding.detail, finding.recommendation].map(escape).join(','));
   return ['id,category,status,weight,title,detail,recommendation', ...rows].join('\n');
 }
@@ -539,22 +563,25 @@ function buildMarkdown(
   findings: SeoFinding[],
   score: number,
   categoryScores: { category: SeoCategory; score: number; count: number }[],
+  l: LocalizeFn,
 ): string {
   const icon: Record<SeoFinding['status'], string> = { error: '❌', warning: '⚠️', info: 'ℹ️', passed: '✅' };
+  const chainLength = (data.probe.http as { chainLength?: number }).chainLength ?? 0;
+  const probeContext = (data.probe as { context?: string }).context;
   const lines = [
     `# SEO Audit — ${data.url}`,
     '',
-    `**Puntuación:** ${score}/100`,
+    l(`**Puntuación:** ${score}/100`, `**Score:** ${score}/100`),
     `**Por categoría:** ${categoryScores.filter((entry) => entry.count).map((entry) => `${entry.category} ${entry.score}`).join(' · ')}`,
-    `**HTTP:** ${data.probe.fetched ? data.probe.http.status : 'no verificado'}${data.probe.http.redirected ? ` → ${data.probe.http.finalUrl}` : ''}`,
+    `**HTTP:** ${data.probe.fetched ? data.probe.http.status : l('no verificado', 'not checked')}${data.probe.http.redirected ? ` → ${data.probe.http.finalUrl}` : ''}${chainLength ? ` · ${chainLength} salto(s)` : ''}${probeContext ? ` · contexto ${probeContext}` : ''}`,
     `**Core Web Vitals (lab):** LCP ${data.vitals.lcp ?? '—'} ms · CLS ${data.vitals.cls ?? '—'} · INP ${data.vitals.inp ?? '—'} ms · TTFB ${data.vitals.ttfb ?? '—'} ms`,
     '',
-    '## Hallazgos',
+    l('## Hallazgos', '## Findings'),
     '',
   ];
   for (const finding of findings) {
     lines.push(`- ${icon[finding.status]} **${finding.title}** (${finding.category}, peso ${finding.weight}) — ${finding.detail}`);
-    if (finding.status !== 'passed') lines.push(`  - Cómo mejorarlo: ${finding.recommendation}`);
+    if (finding.status !== 'passed') lines.push(`  - ${l('Cómo mejorarlo:', 'How to fix:')} ${finding.recommendation}`);
   }
   return lines.join('\n');
 }

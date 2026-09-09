@@ -91,6 +91,9 @@ function round2(value: number): number {
 /**
  * Interpreta una longitud CSS (`12px`, `1.5rem`, `50%`, `0`, …).
  * Devuelve null para valores no longitud (`auto`, `none`, `normal`, …).
+ * Nota: un número sin unidad distinto de cero (p. ej. la cadena `'12'`)
+ * se conserva como `{ value: 12, unit: '' }` para que el llamador decida;
+ * `parseLengthPx` lo rechaza salvo que venga como número o vía `resolveToPx`.
  */
 export function parseCssLength(input: unknown): ParsedCssLength | null {
   if (typeof input === 'number') {
@@ -106,15 +109,46 @@ export function parseCssLength(input: unknown): ParsedCssLength | null {
   const value = Number(match[1]);
   if (!Number.isFinite(value)) return null;
   const unit = match[2] ?? '';
-  // Sin unidad solo es válido el cero (el resto es ambiguo salvo que venga
-  // de un número ya validado arriba).
   if (!unit && value !== 0) return { value, unit: '' };
   return { value, unit };
 }
 
+export interface ResolveToPxOptions {
+  rootPx?: number;
+  parentPx?: number;
+}
+
+/**
+ * Resuelve una longitud CSS a px (`1.5rem` → 24 con rootPx 16).
+ * Soporta `px`, `rem`/`em` (vía rootPx/parentPx), `%` (vía parentPx) y
+ * unidades absolutas (`pt`, `pc`, `in`, `cm`, `mm`, `q`). El resto → null.
+ */
+export function resolveToPx(input: unknown, options: ResolveToPxOptions = {}): number | null {
+  const rootPx = typeof options.rootPx === 'number' && Number.isFinite(options.rootPx) && options.rootPx > 0 ? options.rootPx : 16;
+  const parentPx = typeof options.parentPx === 'number' && Number.isFinite(options.parentPx) && options.parentPx > 0 ? options.parentPx : null;
+  if (typeof input === 'number') return Number.isFinite(input) ? round2(input) : null;
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed === '0') return 0;
+  const parsed = parseCssLength(trimmed);
+  if (!parsed) return null;
+  const { value, unit } = parsed;
+  if (unit === 'px' || unit === '') return unit === '' && value !== 0 ? round2(value) : round2(value);
+  if (unit === 'rem' || unit === 'em') return round2(value * (unit === 'rem' ? rootPx : (parentPx ?? rootPx)));
+  if (unit === '%') return parentPx === null ? null : round2((value / 100) * parentPx);
+  if (unit === 'pt') return round2((value * 96) / 72);
+  if (unit === 'pc') return round2(value * 16);
+  if (unit === 'in') return round2(value * 96);
+  if (unit === 'cm') return round2((value * 96) / 2.54);
+  if (unit === 'mm') return round2((value * 96) / 25.4);
+  if (unit === 'q') return round2((value * 96) / 101.6);
+  return null;
+}
+
 /**
  * Extrae píxeles de un valor CSS (`"12px"` → 12). Acepta números finitos y
- * el cero sin unidad. Todo lo demás → null.
+ * el cero sin unidad. Todo lo demás → null. Para `rem`/`em`/`%` usa `resolveToPx`.
  */
 export function parseLengthPx(input: unknown): number | null {
   if (typeof input === 'number') return Number.isFinite(input) ? round2(input) : null;
@@ -128,7 +162,8 @@ export function parseLengthPx(input: unknown): number | null {
 }
 
 function sanitizeSideValue(input: unknown): number {
-  const px = parseLengthPx(input);
+  const direct = parseLengthPx(input);
+  const px = direct ?? resolveToPx(input, { rootPx: 16 });
   if (px === null) return 0;
   // Los valores absurdos (p. ej. errores de serialización) se sujetan para
   // no romper la visualización del modelo de caja.
@@ -238,9 +273,11 @@ function sanitizeTypography(input: unknown): DesignTypography {
     textTransform: '',
   };
   if (!isRecord(input)) return fallback;
+  const rawSize = input.fontSizePx ?? input.fontSize;
+  const fontSizePx = parseLengthPx(rawSize) ?? resolveToPx(rawSize, { rootPx: 16 });
   return {
     families: parseFontFamilies(input.families ?? input.fontFamily),
-    fontSizePx: parseLengthPx(input.fontSizePx ?? input.fontSize),
+    fontSizePx,
     fontWeight: sanitizeTextField(input.fontWeight),
     lineHeight: sanitizeTextField(input.lineHeight),
     letterSpacing: sanitizeTextField(input.letterSpacing),
@@ -314,16 +351,18 @@ export function analyzeSpacingScale(input: unknown, preferredBase: unknown = 'au
 
 /**
  * Extrae medidas en px de una instantánea para analizar la retícula:
- * lados de margin/border/padding, tamaño del rect y cuerpo tipográfico.
+ * solo lados de margin + padding. Los bordes y el tamaño del rect se
+ * excluyen por defecto (contaminan la retícula 4/8pt); usa
+ * `includeSize: true` para incluir el tamaño del elemento.
  */
-export function collectSpacingValues(snapshot: unknown): number[] {
+export function collectSpacingValues(snapshot: unknown, options: { includeSize?: boolean } = {}): number[] {
   const parsed = sanitizeDesignSnapshot(snapshot);
   if (!parsed) return [];
   const values: number[] = [];
-  for (const sides of [parsed.margin, parsed.border, parsed.padding]) {
+  for (const sides of [parsed.margin, parsed.padding]) {
     values.push(sides.top, sides.right, sides.bottom, sides.left);
   }
-  values.push(parsed.rect.width, parsed.rect.height);
+  if (options.includeSize) values.push(parsed.rect.width, parsed.rect.height);
   if (parsed.typography.fontSizePx !== null) values.push(parsed.typography.fontSizePx);
   return values.map(round2);
 }
@@ -362,6 +401,10 @@ function sidesToCss(label: string, sides: DesignBoxSides): string {
 export function buildDesignCss(snapshot: unknown): string {
   const parsed = sanitizeDesignSnapshot(snapshot);
   if (!parsed) return '';
+  const colorOf = (label: string): string | null => {
+    const entry = parsed.colors.find((item) => item.label.toLowerCase() === label);
+    return entry ? entry.value : null;
+  };
   const lines = [
     `${parsed.selector || parsed.tag.toLowerCase()} {`,
     `  width: ${formatPx(parsed.rect.width)};`,
@@ -373,6 +416,12 @@ export function buildDesignCss(snapshot: unknown): string {
   if (parsed.typography.fontSizePx !== null) lines.push(`  font-size: ${formatPx(parsed.typography.fontSizePx)};`);
   if (parsed.typography.fontWeight) lines.push(`  font-weight: ${parsed.typography.fontWeight};`);
   if (parsed.typography.lineHeight) lines.push(`  line-height: ${parsed.typography.lineHeight};`);
+  if (parsed.typography.letterSpacing) lines.push(`  letter-spacing: ${parsed.typography.letterSpacing};`);
+  const fg = colorOf('color');
+  const bg = colorOf('background-color');
+  if (fg) lines.push(`  color: ${fg};`);
+  if (bg) lines.push(`  background-color: ${bg};`);
+  if (parsed.boxShadow && parsed.boxShadow.toLowerCase() !== 'none') lines.push(`  box-shadow: ${parsed.boxShadow};`);
   if (parsed.display) lines.push(`  display: ${parsed.display};`);
   if (parsed.position) lines.push(`  position: ${parsed.position};`);
   if (parsed.borderRadius) lines.push(`  border-radius: ${parsed.borderRadius};`);

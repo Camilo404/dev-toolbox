@@ -298,9 +298,6 @@ function splitFunctionalParts(inner: string): string[] | null {
     if (!alpha.trim()) return null;
   }
   const hasComma = main.includes(',');
-  if (hasComma && inner.includes('/') && !inner.includes(',')) {
-    // Slash syntax never uses commas on the left side; handled below.
-  }
   if (hasComma) {
     if (alpha !== null) return null;
     const parts = main.split(',').map((part) => part.trim());
@@ -330,10 +327,30 @@ function parseRgbFunctional(input: string): Rgba | null {
 function parseHue(value: string): number | null {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return null;
-  const withoutUnit = trimmed.endsWith('deg') ? trimmed.slice(0, -3).trim() : trimmed;
-  if (!withoutUnit || /[^0-9.+-]/.test(withoutUnit.replace(/^[+-]/, '').replace(/\./g, ''))) return null;
-  const amount = Number(withoutUnit);
-  if (!Number.isFinite(amount)) return null;
+  let amount: number | null = null;
+  const numeric = (text: string): number | null => {
+    if (!text || /[^0-9.+-]/.test(text.replace(/^[+-]/, '').replace(/\./g, ''))) return null;
+    const parsed = Number(text);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  if (trimmed.endsWith('turn')) {
+    const raw = numeric(trimmed.slice(0, -4).trim());
+    if (raw === null) return null;
+    amount = raw * 360;
+  } else if (trimmed.endsWith('grad')) {
+    const raw = numeric(trimmed.slice(0, -4).trim());
+    if (raw === null) return null;
+    amount = raw * 0.9;
+  } else if (trimmed.endsWith('rad')) {
+    const raw = numeric(trimmed.slice(0, -3).trim());
+    if (raw === null) return null;
+    amount = (raw * 180) / Math.PI;
+  } else {
+    const withoutDeg = trimmed.endsWith('deg') ? trimmed.slice(0, -3).trim() : trimmed;
+    const raw = numeric(withoutDeg);
+    if (raw === null) return null;
+    amount = raw;
+  }
   return wrapHue(amount);
 }
 
@@ -363,6 +380,211 @@ function parseHslFunctional(input: string): Rgba | null {
   return hslaToRgba({ h, s, l, a });
 }
 
+export interface GamutMappedColor {
+  color: Rgba;
+  clipped: boolean;
+}
+
+function srgbToLinear(channel: number): number {
+  const value = clampChannel(channel) / 255;
+  if (value <= 0.04045) return value / 12.92;
+  return Math.pow((value + 0.055) / 1.055, 2.4);
+}
+
+function linearToSrgbChannel(linear: number): { channel: number; clipped: boolean } {
+  const clamped = linear < 0 || linear > 1;
+  const value = linear < 0 ? 0 : linear > 1 ? 1 : linear;
+  const srgb = value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(value, 1 / 2.4) - 0.055;
+  return { channel: clampChannel(srgb * 255), clipped: clamped };
+}
+
+function linearRgbToOklab(r: number, g: number, b: number): { l: number; a: number; b2: number } {
+  const lmsL = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
+  const lmsM = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
+  const lmsS = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
+  const lp = Math.cbrt(Math.max(0, lmsL));
+  const mp = Math.cbrt(Math.max(0, lmsM));
+  const sp = Math.cbrt(Math.max(0, lmsS));
+  return {
+    l: 0.2104542553 * lp + 0.793617785 * mp - 0.0040720468 * sp,
+    a: 1.9779984951 * lp - 2.428592205 * mp + 0.4505937099 * sp,
+    b2: 0.0259040371 * lp + 0.7827717662 * mp - 0.808675766 * sp,
+  };
+}
+
+function oklabToLinearRgb(l: number, a: number, b: number): { r: number; g: number; b: number } {
+  const lp = l + 0.3963377774 * a + 0.2158037573 * b;
+  const mp = l - 0.1055613458 * a - 0.0638541728 * b;
+  const sp = l - 0.0894841775 * a - 1.291485548 * b;
+  const lmsL = lp * lp * lp;
+  const lmsM = mp * mp * mp;
+  const lmsS = sp * sp * sp;
+  return {
+    r: 4.0767416621 * lmsL - 3.3077115913 * lmsM + 0.2309699292 * lmsS,
+    g: -1.2684380046 * lmsL + 2.6097574011 * lmsM - 0.3413193965 * lmsS,
+    b: -0.0041960863 * lmsL - 0.7034186147 * lmsM + 1.707614701 * lmsS,
+  };
+}
+
+export function oklabToRgba(l: number, a: number, b: number, alpha = 1): GamutMappedColor {
+  const safeL = Number.isFinite(l) ? Math.min(Math.max(l, 0), 1) : 0;
+  const safeA = Number.isFinite(a) ? a : 0;
+  const safeB = Number.isFinite(b) ? b : 0;
+  const linear = oklabToLinearRgb(safeL, safeA, safeB);
+  const r = linearToSrgbChannel(linear.r);
+  const g = linearToSrgbChannel(linear.g);
+  const bl = linearToSrgbChannel(linear.b);
+  return { color: { r: r.channel, g: g.channel, b: bl.channel, a: clampAlpha(alpha) }, clipped: r.clipped || g.clipped || bl.clipped };
+}
+
+export function oklchToRgba(l: number, c: number, h: number, alpha = 1): GamutMappedColor {
+  const safeL = Number.isFinite(l) ? l : 0;
+  const safeC = Number.isFinite(c) ? Math.max(0, c) : 0;
+  const hue = wrapHue(Number.isFinite(h) ? h : 0);
+  const rad = (hue * Math.PI) / 180;
+  return oklabToRgba(safeL, safeC * Math.cos(rad), safeC * Math.sin(rad), alpha);
+}
+
+function labToXyz(l: number, a: number, b: number): { x: number; y: number; z: number } {
+  const fy = (l + 16) / 116;
+  const fx = fy + a / 500;
+  const fz = fy - b / 200;
+  const finv = (t: number): number => (t * t * t > 0.008856 ? t * t * t : (t - 16 / 116) / 7.787);
+  const yr = l > 8 ? Math.pow(fy, 3) : l / 903.3;
+  return { x: 0.95047 * finv(fx), y: yr, z: 1.08883 * finv(fz) };
+}
+
+export function labToRgba(l: number, a: number, b: number, alpha = 1): GamutMappedColor {
+  const safeL = Number.isFinite(l) ? Math.min(Math.max(l, 0), 100) : 0;
+  const safeA = Number.isFinite(a) ? a : 0;
+  const safeB = Number.isFinite(b) ? b : 0;
+  const xyz = labToXyz(safeL, safeA, safeB);
+  const rLin = 3.2404542 * xyz.x - 1.5371385 * xyz.y - 0.4985314 * xyz.z;
+  const gLin = -0.969266 * xyz.x + 1.8760108 * xyz.y + 0.041556 * xyz.z;
+  const bLin = 0.0556434 * xyz.x - 0.2040259 * xyz.y + 1.0572252 * xyz.z;
+  const r = linearToSrgbChannel(rLin);
+  const g = linearToSrgbChannel(gLin);
+  const bl = linearToSrgbChannel(bLin);
+  return { color: { r: r.channel, g: g.channel, b: bl.channel, a: clampAlpha(alpha) }, clipped: r.clipped || g.clipped || bl.clipped };
+}
+
+export function rgbaToOklch(color: Rgba): { l: number; c: number; h: number; a: number } {
+  const normalized = normalizeRgba(color);
+  const lab = linearRgbToOklab(srgbToLinear(normalized.r), srgbToLinear(normalized.g), srgbToLinear(normalized.b));
+  const c = Math.sqrt(lab.a * lab.a + lab.b2 * lab.b2);
+  let h = (Math.atan2(lab.b2, lab.a) * 180) / Math.PI;
+  if (h < 0) h += 360;
+  return {
+    l: Math.round(lab.l * 10000) / 10000,
+    c: Math.round(c * 10000) / 10000,
+    h: Math.round(h * 100) / 100,
+    a: clampAlpha(normalized.a),
+  };
+}
+
+export function rgbaToOklchString(color: Rgba): string {
+  const oklch = rgbaToOklch(color);
+  const body = `${oklcTrim(oklch.l)} ${oklcTrim(oklch.c)} ${oklcTrim(oklch.h)}`;
+  if (oklch.a >= 1) return `oklch(${body})`;
+  return `oklch(${body} / ${formatAlphaValue(oklch.a)})`;
+}
+
+function oklcTrim(value: number): string {
+  return String(Math.round(value * 10000) / 10000);
+}
+
+function parseOklchComponent(value: string, kind: 'l' | 'c'): number | null {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed.endsWith('%')) {
+    const amount = Number(trimmed.slice(0, -1).trim());
+    if (!Number.isFinite(amount)) return null;
+    if (kind === 'l') return Math.min(Math.max(amount / 100, 0), 1);
+    return Math.max(0, amount / 100);
+  }
+  const amount = Number(trimmed);
+  if (!Number.isFinite(amount)) return null;
+  if (kind === 'l' && amount > 1) return Math.min(Math.max(amount / 100, 0), 1);
+  return amount;
+}
+
+function parseLabLightness(value: string): number | null {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed.endsWith('%')) {
+    const amount = Number(trimmed.slice(0, -1).trim());
+    if (!Number.isFinite(amount)) return null;
+    return Math.min(Math.max(amount, 0), 100);
+  }
+  const amount = Number(trimmed);
+  if (!Number.isFinite(amount)) return null;
+  if (amount >= 0 && amount <= 1) return amount * 100;
+  return Math.min(Math.max(amount, 0), 100);
+}
+
+function parseLabAxis(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const cleaned = trimmed.endsWith('%') ? trimmed.slice(0, -1).trim() : trimmed;
+  const amount = Number(cleaned);
+  if (!Number.isFinite(amount)) return null;
+  return amount;
+}
+
+function parseOklchFunctional(input: string): Rgba | null {
+  const match = input.match(/^oklch\(\s*(.+)\s*\)$/i);
+  if (!match) return null;
+  const parts = splitFunctionalParts(match[1] ?? '');
+  if (!parts || (parts.length !== 3 && parts.length !== 4)) return null;
+  const l = parseOklchComponent(parts[0] ?? '', 'l');
+  const c = parseOklchComponent(parts[1] ?? '', 'c');
+  const h = parseHue(parts[2] ?? '');
+  if (l === null || c === null || h === null) return null;
+  let a = 1;
+  if (parts.length === 4) {
+    const parsed = parseAlphaValue(parts[3] ?? '');
+    if (parsed === null) return null;
+    a = parsed;
+  }
+  return oklchToRgba(l, c, h, a).color;
+}
+
+function parseOklabFunctional(input: string): Rgba | null {
+  const match = input.match(/^oklab\(\s*(.+)\s*\)$/i);
+  if (!match) return null;
+  const parts = splitFunctionalParts(match[1] ?? '');
+  if (!parts || (parts.length !== 3 && parts.length !== 4)) return null;
+  const l = parseOklchComponent(parts[0] ?? '', 'l');
+  const a = parseLabAxis(parts[1] ?? '');
+  const b = parseLabAxis(parts[2] ?? '');
+  if (l === null || a === null || b === null) return null;
+  let alpha = 1;
+  if (parts.length === 4) {
+    const parsed = parseAlphaValue(parts[3] ?? '');
+    if (parsed === null) return null;
+    alpha = parsed;
+  }
+  return oklabToRgba(l, a, b, alpha).color;
+}
+
+function parseLabFunctional(input: string): Rgba | null {
+  const match = input.match(/^lab\(\s*(.+)\s*\)$/i);
+  if (!match) return null;
+  const parts = splitFunctionalParts(match[1] ?? '');
+  if (!parts || (parts.length !== 3 && parts.length !== 4)) return null;
+  const l = parseLabLightness(parts[0] ?? '');
+  const a = parseLabAxis(parts[1] ?? '');
+  const b = parseLabAxis(parts[2] ?? '');
+  if (l === null || a === null || b === null) return null;
+  let alpha = 1;
+  if (parts.length === 4) {
+    const parsed = parseAlphaValue(parts[3] ?? '');
+    if (parsed === null) return null;
+    alpha = parsed;
+  }
+  return labToRgba(l, a, b, alpha).color;
+}
+
 export function parseColor(input: unknown): Rgba | null {
   if (typeof input !== 'string') return null;
   const trimmed = input.trim();
@@ -380,6 +602,9 @@ export function parseColor(input: unknown): Rgba | null {
   }
   if (/^rgba?\(/i.test(trimmed)) return parseRgbFunctional(trimmed);
   if (/^hsla?\(/i.test(trimmed)) return parseHslFunctional(trimmed);
+  if (/^oklch\(/i.test(trimmed)) return parseOklchFunctional(trimmed);
+  if (/^oklab\(/i.test(trimmed)) return parseOklabFunctional(trimmed);
+  if (/^lab\(/i.test(trimmed)) return parseLabFunctional(trimmed);
   return null;
 }
 
@@ -479,9 +704,10 @@ export function formatColor(color: Rgba, format: ColorFormat): string {
   return rgbaToHex(color);
 }
 
+// Umbral 0.04045 según la errata vigente de WCAG (antes 0.03928).
 function linearizeChannel(channel: number): number {
   const value = clampChannel(channel) / 255;
-  if (value <= 0.03928) return value / 12.92;
+  if (value <= 0.04045) return value / 12.92;
   return Math.pow((value + 0.055) / 1.055, 2.4);
 }
 

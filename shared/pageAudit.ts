@@ -17,6 +17,44 @@ function result(
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
+// Allowlist de eventos para `q-inline-handlers`: evita falsos positivos como
+// `<div only>` (el atributo `only` empieza por `on` pero no es un handler).
+// El recolector en `InspectorTool.tsx` debe usar `isInlineHandlerAttribute`.
+export const INLINE_EVENT_ALLOWLIST: ReadonlySet<string> = new Set([
+  'abort', 'afterprint', 'animationcancel', 'animationend', 'animationiteration', 'animationstart',
+  'auxclick', 'beforeinput', 'beforeprint', 'beforeunload', 'begin', 'blur', 'bounce', 'cancel',
+  'canplay', 'canplaythrough', 'change', 'click', 'close', 'contextlost', 'contextmenu', 'contextrestored',
+  'copy', 'cuechange', 'cut', 'dblclick', 'drag', 'dragend', 'dragenter', 'dragleave', 'dragover',
+  'dragstart', 'drop', 'durationchange', 'emptied', 'end', 'ended', 'error', 'finish', 'focus',
+  'focusin', 'focusout', 'formdata', 'hashchange', 'input', 'invalid', 'keydown', 'keypress', 'keyup',
+  'languagechange', 'load', 'loadeddata', 'loadedmetadata', 'loadstart', 'message', 'messageerror',
+  'mousedown', 'mouseenter', 'mouseleave', 'mousemove', 'mouseout', 'mouseover', 'mouseup',
+  'mousewheel', 'offline', 'online', 'pagehide', 'pageshow', 'paste', 'pause', 'play', 'playing',
+  'pointercancel', 'pointerdown', 'pointerenter', 'pointerleave', 'pointermove', 'pointerout',
+  'pointerover', 'pointerup', 'popstate', 'progress', 'ratechange', 'rejectionhandled', 'repeat',
+  'reset', 'resize', 'scroll', 'scrollend', 'search', 'seeked', 'seeking', 'select', 'selectionchange',
+  'selectstart', 'show', 'slotchange', 'stalled', 'storage', 'submit', 'suspend', 'timeupdate',
+  'toggle', 'touchcancel', 'touchend', 'touchmove', 'touchstart', 'transitioncancel', 'transitionend',
+  'transitionrun', 'transitionstart', 'unhandledrejection', 'unload', 'volumechange', 'waiting',
+  'webkitanimationend', 'webkitanimationiteration', 'webkitanimationstart', 'webkittransitionend',
+  'wheel',
+]);
+
+export function isInlineHandlerAttribute(name: unknown): boolean {
+  if (typeof name !== 'string') return false;
+  const lowered = name.trim().toLowerCase();
+  if (!/^on[a-z]+$/.test(lowered)) return false;
+  return INLINE_EVENT_ALLOWLIST.has(lowered.slice(2));
+}
+
+// Etiquetas obsoletas que el recolector debe detectar (paridad con InspectorTool).
+export const DEPRECATED_TAGS: readonly string[] = [
+  'acronym', 'applet', 'basefont', 'bgsound', 'big', 'blink', 'center', 'dir',
+  'font', 'frame', 'frameset', 'isindex', 'keygen', 'listing', 'marquee',
+  'menuitem', 'multicol', 'nextid', 'nobr', 'noembed', 'noframes', 'plaintext',
+  'spacer', 'strike', 'tt', 'u', 'xmp',
+];
+
 export function auditPage(data: PageInspection): PageFinding[] {
   const findings: PageFinding[] = [];
   const add = (...args: Parameters<typeof result>) => findings.push(result(...args));
@@ -49,13 +87,21 @@ export function auditPage(data: PageInspection): PageFinding[] {
     if (cls > 0.1) return 'warning';
     return 'passed';
   };
-  const renderGrades = [gradeLcp(perf.lcp), gradeCls(perf.cls)].filter(
+  const gradeInp = (inp: number | null): PageFindingStatus | null => {
+    if (inp === null || inp === undefined) return null;
+    if (inp > 500) return 'error';
+    if (inp > 200) return 'warning';
+    return 'passed';
+  };
+  const inpValue = perf.inp ?? null;
+  const renderGrades = [gradeLcp(perf.lcp), gradeCls(perf.cls), gradeInp(inpValue)].filter(
     (grade): grade is PageFindingStatus => grade !== null,
   );
   // No sustituir métricas ausentes por 0: un valor ausente no es un aprobado.
   // Si alguna métrica medida falla, manda el peor resultado; si todas las
   // medidas pasan pero falta alguna, queda como informativo (no verificado).
-  const renderIncomplete = perf.lcp === null || perf.cls === null;
+  // El INP necesita interacción real: en laboratorio suele estar ausente.
+  const renderIncomplete = perf.lcp === null || perf.cls === null || inpValue === null;
   const renderStatus: PageFindingStatus = renderGrades.length === 0
     ? 'info'
     : renderGrades.includes('error')
@@ -65,12 +111,13 @@ export function auditPage(data: PageInspection): PageFinding[] {
         : renderIncomplete
           ? 'info'
           : 'passed';
+  const observationLabel = perf.observationMs ? ` · muestra ${perf.observationMs} ms` : '';
   add(
     'render-timing', 'Rendimiento',
     renderStatus,
     'Métricas de pintado (lab)',
-    `FCP ${perf.fcp ?? '—'} ms · LCP ${perf.lcp ?? '—'} ms · CLS ${perf.cls ?? '—'} · DCL ${perf.domContentLoaded} ms · Load ${perf.load} ms`,
-    'Objetivos de laboratorio: LCP ≤ 2500 ms, CLS ≤ 0,1. Confirma en campo con PageSpeed Insights / CrUX.',
+    `FCP ${perf.fcp ?? '—'} ms · LCP ${perf.lcp ?? '—'} ms · CLS ${perf.cls ?? '—'} · INP ${inpValue ?? '—'}${typeof inpValue === 'number' ? ' ms' : ''} · DCL ${perf.domContentLoaded} ms · Load ${perf.load} ms${observationLabel}`,
+    'Objetivos de laboratorio: LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms. El INP requiere interacción; confirma en campo con PageSpeed Insights / CrUX.',
     6,
     'https://web.dev/articles/vitals',
   );
@@ -78,10 +125,10 @@ export function auditPage(data: PageInspection): PageFinding[] {
   add(
     'long-tasks', 'Rendimiento',
     perf.longTasks === 0 ? 'passed' : perf.longTaskTime > 1500 || perf.longTasks > 8 ? 'warning' : 'info',
-    'Tareas largas del hilo principal',
+    `Tareas largas del hilo principal${perf.observationMs ? ` (muestra ${perf.observationMs} ms)` : ' (muestra ~900 ms)'}`,
     perf.longTasks === 0
-      ? 'No se registraron tareas largas (> 50 ms) durante la observación.'
-      : `${perf.longTasks} tareas largas, ${perf.longTaskTime} ms bloqueando el hilo principal.`,
+      ? `No se registraron tareas largas (> 50 ms) durante la observación${perf.observationMs ? ` de ${perf.observationMs} ms` : ' de ~900 ms'}.`
+      : `${perf.longTasks} tareas largas, ${perf.longTaskTime} ms bloqueando el hilo principal durante ${perf.observationMs ? `${perf.observationMs} ms de observación` : '~900 ms de observación'}. Ventana corta de laboratorio: confirma con una traza más larga si hay dudas.`,
     'Divide el JavaScript, difiere lo no crítico y usa web workers para el trabajo pesado. Las tareas largas empeoran el INP.',
     5,
     'https://web.dev/articles/long-tasks-devtools',
@@ -117,7 +164,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
     'third-party', 'Rendimiento',
     thirdShare > 0.6 ? 'warning' : thirdShare > 0.35 ? 'info' : 'passed',
     'Peso de terceros',
-    `${mb(perf.thirdPartyBytes)} (${Math.round(thirdShare * 100)}%) desde ${data.resources.externalDomains.length} dominios externos.`,
+    `${mb(perf.thirdPartyBytes)} (${Math.round(thirdShare * 100)}%) desde ${data.resources.externalDomains.length} dominios externos (primera vista; la caché reduce estas cifras en visitas repetidas).`,
     'Audita etiquetas de marketing y widgets; cárgalos con `async`/`defer` o bajo demanda.',
     4,
   );
@@ -273,6 +320,18 @@ export function auditPage(data: PageInspection): PageFinding[] {
     3,
   );
 
+  add(
+    'a11y-autofocus', 'Accesibilidad',
+    data.a11y.autofocus > 0 ? 'warning' : 'passed',
+    'Atributo autofocus',
+    data.a11y.autofocus > 0
+      ? `${data.a11y.autofocus} elemento(s) usan autofocus: mueve el foco sin pedirlo y desorienta a lectores de pantalla.`
+      : 'Ningún elemento usa autofocus.',
+    'Evita autofocus: deja que el usuario controle el foco inicial. Si necesitas guiar, hazlo tras una acción explícita y gestiona el foco con JS.',
+    2,
+    'https://dequeuniversity.com/rules/axe/4.9/autofocus',
+  );
+
   // ---- Seguridad ------------------------------------------------------
 
   add(
@@ -299,6 +358,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
     'sec-csp', 'Seguridad',
     !probe.fetched ? 'info'
       : !headers.csp && !headers.cspReportOnly ? 'warning'
+      : !headers.csp && headers.cspReportOnly ? 'info'
       : /script-src[^;]*'unsafe-inline'/.test(headers.csp) ? 'info'
       : 'passed',
     'Content-Security-Policy',
@@ -359,6 +419,24 @@ export function auditPage(data: PageInspection): PageFinding[] {
     !probe.fetched ? 'No verificado.' : headers.permissionsPolicy || 'Sin cabecera Permissions-Policy.',
     'Restringe APIs potentes (cámara, micrófono, geolocalización) que la página no necesite.',
     2,
+  );
+
+  add(
+    'sec-coop-coep', 'Seguridad',
+    !probe.fetched ? 'info'
+      : headers.coop && headers.coep ? 'passed'
+      : !headers.coop && !headers.coep ? 'warning'
+      : 'info',
+    'Aislamiento cross-origin (COOP/COEP)',
+    !probe.fetched ? 'No verificado.'
+      : headers.coop && headers.coep
+        ? `COOP: ${headers.coop} · COEP: ${headers.coep}.`
+        : !headers.coop && !headers.coep
+          ? 'Sin cabeceras Cross-Origin-Opener-Policy ni Cross-Origin-Embedder-Policy.'
+          : `Parcial: COOP ${headers.coop || 'ausente'} · COEP ${headers.coep || 'ausente'}.`,
+    'Declara COOP y COEP para habilitar el aislamiento cross-origin (SharedArrayBuffer, alto rendimiento) y endurecer Spectre. Si no los necesitas, este aviso es informativo.',
+    2,
+    'https://developer.mozilla.org/docs/Web/HTTP/Headers/Cross-Origin-Opener-Policy',
   );
 
   add(

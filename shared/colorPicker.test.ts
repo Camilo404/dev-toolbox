@@ -22,6 +22,12 @@ describe('mapDisplayToImage', () => {
     expect(mapDisplayToImage(399.9, 400, 800)).toBe(799);
   });
 
+  it('redondea en lugar de truncar (sin sesgo -0.5px)', () => {
+    expect(mapDisplayToImage(0.6, 100, 200)).toBe(1);
+    expect(mapDisplayToImage(0.4, 100, 200)).toBe(1);
+    expect(mapDisplayToImage(10.5, 100, 200)).toBe(21);
+  });
+
   it('sujeta bordes y entradas invalidas', () => {
     expect(mapDisplayToImage(-5, 100, 200)).toBe(0);
     expect(mapDisplayToImage(150, 100, 200)).toBe(199);

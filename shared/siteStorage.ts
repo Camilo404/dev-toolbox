@@ -30,10 +30,21 @@ export interface SiteStorageSummary {
   count: number;
   bytes: number;
   masked: number;
+  truncatedFrom?: number;
+}
+
+export interface CacheCensusEntry {
+  name: string;
+  count: number | null;
+}
+
+export interface StorageCensus {
+  idbNames: string[];
+  caches: CacheCensusEntry[];
 }
 
 const SENSITIVE_KEY_PATTERN =
-  /(token|secret|password|passwd|pwd|pass|session|auth|credential|api[-_ ]?key|private[-_ ]?key|client[-_ ]?secret|access[-_ ]?key|refresh[-_ ]?token|bearer|cookie|ssn|card|cvv)/i;
+  /(token|secret|password|passwd|pwd|passport|session|auth|credential|api[-_ ]?key|private[-_ ]?key|client[-_ ]?secret|access[-_ ]?key|refresh[-_ ]?token|bearer|cookie|ssn|card|cvv|jwt|(?<![a-z])pass(word|wd|phrase)?(?![a-z]))/i;
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 export function isSensitiveStorageKey(key: unknown): boolean {
@@ -71,10 +82,10 @@ export function truncateDisplay(value: string, max = MAX_DISPLAY_CHARS): string 
 export function maskStorageValue(key: unknown, value: unknown): { value: string; masked: boolean } {
   const raw = toDisplayString(value);
   const text = raw.length > MAX_STORAGE_VALUE_CHARS ? `${raw.slice(0, MAX_STORAGE_VALUE_CHARS)}…` : raw;
-  if (typeof key === 'string' && (SENSITIVE_KEY_PATTERN.test(key) || JWT_PATTERN.test(text))) {
+  if (typeof key === 'string' && SENSITIVE_KEY_PATTERN.test(key)) {
     return { value: MASKED_STORAGE_VALUE, masked: true };
   }
-  if (typeof text === 'string' && JWT_PATTERN.test(text)) return { value: MASKED_STORAGE_VALUE, masked: true };
+  if (JWT_PATTERN.test(text)) return { value: MASKED_STORAGE_VALUE, masked: true };
   return { value: text, masked: false };
 }
 
@@ -84,17 +95,30 @@ function sanitizeKey(key: string): string {
   return trimmed.length > MAX_STORAGE_KEY_CHARS ? trimmed.slice(0, MAX_STORAGE_KEY_CHARS) : trimmed;
 }
 
-export function toStorageEntries(input: unknown): StorageEntry[] {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return [];
-  const pairs = Object.entries(input as Record<string, unknown>).slice(0, MAX_STORAGE_ENTRIES);
+export interface StorageEntriesResult {
+  entries: StorageEntry[];
+  truncated: boolean;
+  totalSeen: number;
+}
+
+export function toStorageEntries(input: unknown): StorageEntriesResult {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { entries: [], truncated: false, totalSeen: 0 };
+  const allPairs = Object.entries(input as Record<string, unknown>);
+  const totalSeen = allPairs.length;
+  const pairs = allPairs.slice(0, MAX_STORAGE_ENTRIES);
   const entries: StorageEntry[] = [];
   for (const [rawKey, rawValue] of pairs) {
     const key = sanitizeKey(rawKey);
     if (!key) continue;
+    const raw = toDisplayString(rawValue);
     const { value, masked } = maskStorageValue(rawKey, rawValue);
-    entries.push({ key, value, size: byteLength(value), masked });
+    entries.push({ key, value, size: byteLength(raw), masked });
   }
-  return entries;
+  return { entries, truncated: totalSeen > MAX_STORAGE_ENTRIES, totalSeen };
+}
+
+export function toStorageEntryList(input: unknown): StorageEntry[] {
+  return toStorageEntries(input).entries;
 }
 
 export function sortStorageEntries(entries: unknown): StorageEntry[] {
@@ -120,16 +144,66 @@ export function filterStorageEntries(entries: unknown, query: unknown): StorageE
   });
 }
 
-export function summarizeStorage(entries: unknown): SiteStorageSummary {
+export function summarizeStorage(entries: unknown, truncatedFrom?: unknown): SiteStorageSummary {
   if (!Array.isArray(entries)) return { count: 0, bytes: 0, masked: 0 };
   let bytes = 0;
   let masked = 0;
   for (const entry of entries) {
     if (!entry || typeof entry !== 'object') continue;
-    bytes += typeof entry.size === 'number' && Number.isFinite(entry.size) && entry.size > 0 ? entry.size : 0;
-    if (entry.masked) masked += 1;
+    bytes += typeof (entry as { size?: unknown }).size === 'number' && Number.isFinite((entry as { size: number }).size) && (entry as { size: number }).size > 0 ? (entry as { size: number }).size : 0;
+    if ((entry as { masked?: unknown }).masked) masked += 1;
   }
-  return { count: entries.length, bytes, masked };
+  const summary: SiteStorageSummary = { count: entries.length, bytes, masked };
+  if (typeof truncatedFrom === 'number' && Number.isFinite(truncatedFrom) && truncatedFrom > entries.length) {
+    summary.truncatedFrom = Math.floor(truncatedFrom);
+  }
+  return summary;
+}
+
+const MAX_CENSUS_NAMES = 50;
+const MAX_CENSUS_NAME_CHARS = 256;
+
+export function sanitizeIdbNames(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of input.slice(0, MAX_CENSUS_NAMES)) {
+    if (typeof entry !== 'string') continue;
+    const name = entry.trim().slice(0, MAX_CENSUS_NAME_CHARS);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    result.push(name);
+  }
+  return result;
+}
+
+export function sanitizeCacheCensus(input: unknown): CacheCensusEntry[] {
+  if (!Array.isArray(input)) return [];
+  const result: CacheCensusEntry[] = [];
+  const seen = new Set<string>();
+  for (const entry of input.slice(0, MAX_CENSUS_NAMES)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const candidate = entry as Record<string, unknown>;
+    if (typeof candidate.name !== 'string') continue;
+    const name = candidate.name.trim().slice(0, MAX_CENSUS_NAME_CHARS);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const count = typeof candidate.count === 'number' && Number.isFinite(candidate.count) && candidate.count >= 0
+      ? Math.floor(candidate.count)
+      : null;
+    result.push({ name, count });
+  }
+  return result;
+}
+
+export function sanitizeStorageCensus(input: unknown): StorageCensus {
+  const fallback: StorageCensus = { idbNames: [], caches: [] };
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return fallback;
+  const candidate = input as Record<string, unknown>;
+  return {
+    idbNames: sanitizeIdbNames(candidate.idbNames),
+    caches: sanitizeCacheCensus(candidate.caches),
+  };
 }
 
 function toFiniteNumber(value: unknown): number | undefined {

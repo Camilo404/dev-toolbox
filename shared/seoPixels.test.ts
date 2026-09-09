@@ -50,4 +50,9 @@ describe('seoPixels', () => {
     expect(clipped.length).toBeLessThan(word.length);
     expect(measureTextPx(clipped, SERP_DESC_FONT_PX)).toBeLessThanOrEqual(SERP_DESC_MAX_PX);
   });
+
+  it('mide CJK y emoji a 1em (no 0.5em)', () => {
+    expect(measureTextPx('漢字', 20)).toBe(40);
+    expect(measureTextPx('😀', 20)).toBe(20);
+  });
 });

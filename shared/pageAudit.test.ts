@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectProbe, PageInspection } from './types';
-import { auditPage, calculatePageScore, scoreByCategory, sortFindings } from './pageAudit';
+import { auditPage, calculatePageScore, isInlineHandlerAttribute, scoreByCategory, sortFindings } from './pageAudit';
 
 const healthyProbe: InspectProbe = {
   fetched: true,
@@ -170,5 +170,45 @@ describe('page audit', () => {
     const sorted = sortFindings(auditPage({ ...healthyPage, quirksMode: true, language: '' }));
     const firstNonError = sorted.findIndex((finding) => finding.status !== 'error');
     expect(sorted.slice(0, firstNonError).every((finding) => finding.status === 'error')).toBe(true);
+  });
+
+  it('trata report-only sin enforcement como informativo, no aprobado', () => {
+    const data = { ...healthyPage, probe: withProbe({ headers: { ...healthyProbe.headers, csp: '', cspReportOnly: 'default-src https:' } }) };
+    expect(find(data, 'sec-csp')?.status).toBe('info');
+  });
+
+  it('gradúa COOP/COEP y autofocus muertos antes', () => {
+    expect(find(healthyPage, 'sec-coop-coep')?.status).toBe('passed');
+    const noCoop = { ...healthyPage, probe: withProbe({ headers: { ...healthyProbe.headers, coop: '', coep: '' } }) };
+    expect(find(noCoop, 'sec-coop-coep')?.status).toBe('warning');
+    const partial = { ...healthyPage, probe: withProbe({ headers: { ...healthyProbe.headers, coop: 'same-origin', coep: '' } }) };
+    expect(find(partial, 'sec-coop-coep')?.status).toBe('info');
+    expect(find(healthyPage, 'a11y-autofocus')?.status).toBe('passed');
+    expect(find({ ...healthyPage, a11y: { ...healthyPage.a11y, autofocus: 2 } }, 'a11y-autofocus')?.status).toBe('warning');
+  });
+
+  it('extiende render-timing a la terna LCP/CLS/INP', () => {
+    const withInp = { ...healthyPage, performance: { ...healthyPage.performance, inp: 120, observationMs: 900 } };
+    expect(find(withInp, 'render-timing')?.status).toBe('passed');
+    const badInp = { ...healthyPage, performance: { ...healthyPage.performance, lcp: 1800, cls: 0.03, inp: 600, observationMs: 900 } };
+    expect(find(badInp, 'render-timing')?.status).toBe('error');
+    const warnInp = { ...healthyPage, performance: { ...healthyPage.performance, lcp: 1800, cls: 0.03, inp: 300, observationMs: 900 } };
+    expect(find(warnInp, 'render-timing')?.status).toBe('warning');
+    const missingInp = { ...healthyPage, performance: { ...healthyPage.performance, lcp: 1800, cls: 0.03, inp: null, observationMs: 900 } };
+    expect(find(missingInp, 'render-timing')?.status).toBe('info');
+  });
+
+  it('etiqueta long-tasks con la ventana de observación', () => {
+    const withWindow = { ...healthyPage, performance: { ...healthyPage.performance, longTasks: 2, longTaskTime: 300, observationMs: 900 } };
+    expect(find(withWindow, 'long-tasks')?.title).toContain('900 ms');
+  });
+
+  it('filtra on* con allowlist (only no es handler)', () => {
+    expect(isInlineHandlerAttribute('onclick')).toBe(true);
+    expect(isInlineHandlerAttribute('onClick')).toBe(true);
+    expect(isInlineHandlerAttribute('only')).toBe(false);
+    expect(isInlineHandlerAttribute('once')).toBe(false);
+    expect(isInlineHandlerAttribute('on')).toBe(false);
+    expect(isInlineHandlerAttribute('data-x')).toBe(false);
   });
 });

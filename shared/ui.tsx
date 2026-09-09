@@ -1,10 +1,11 @@
-import { Check, Clipboard, Inbox, Moon, Sun, type LucideIcon } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Check, Clipboard, Inbox, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import type { Theme } from './types';
 import type { LanguagePreference } from './types';
-import { resolveLanguage, useTranslation } from './i18n';
+import { createTranslator, LanguageContext, resolveLanguage, useTranslation } from './i18n';
+import type { TranslationKey } from './i18n';
 
-export function CopyButton({ value, label = 'Copiar' }: { value: string; label?: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
   const t = useTranslation();
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -18,22 +19,87 @@ export function CopyButton({ value, label = 'Copiar' }: { value: string; label?:
     return () => clearTimeout(timer);
   }, [copied]);
 
-  return <button className="btn-secondary" onClick={copy} disabled={!value} title={failed ? t('common.clipboardError') : undefined}>{copied ? <Check size={16} /> : <Clipboard size={16} />}{failed ? t('common.copyError') : copied ? t('common.copied') : label === 'Copiar' ? t('common.copy') : label}</button>;
+  return <button className="btn-secondary" onClick={copy} disabled={!value} title={failed ? t('common.clipboardError') : undefined}>{copied ? <Check size={16} /> : <Clipboard size={16} />}{failed ? t('common.copyError') : copied ? t('common.copied') : (label ?? t('common.copy'))}<span className="sr-only" role="status" aria-live="polite">{copied ? t('common.copied') : failed ? t('common.copyError') : ''}</span></button>;
 }
+
+// Tema e idioma ciclan por tres estados: seguir al sistema es un valor tan
+// elegible como los otros dos, y un interruptor de dos posiciones lo perdía
+// para siempre en el primer clic.
+const THEME_ORDER: Theme[] = ['system', 'light', 'dark'];
+const THEME_ICON: Record<Theme, LucideIcon> = { system: Monitor, light: Sun, dark: Moon };
+const THEME_LABEL: Record<Theme, TranslationKey> = { system: 'common.themeSystem', light: 'common.themeLight', dark: 'common.themeDark' };
+
+const LANGUAGE_ORDER: LanguagePreference[] = ['system', 'es', 'en'];
+const LANGUAGE_LABEL: Record<LanguagePreference, TranslationKey> = { system: 'common.languageAuto', es: 'common.languageEs', en: 'common.languageEn' };
+
+const nextIn = <T,>(order: T[], current: T): T => order[(order.indexOf(current) + 1) % order.length]!;
 
 export function ThemeButton({ theme, onChange }: { theme: Theme; onChange: (theme: Theme) => void }) {
   const t = useTranslation();
-  const isDark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const next = nextIn(THEME_ORDER, theme);
+  const Icon = THEME_ICON[theme];
   return (
-    <button className="icon-btn" aria-label={isDark ? t('common.lightTheme') : t('common.darkTheme')} onClick={() => onChange(isDark ? 'light' : 'dark')}>
-      {isDark ? <Sun size={18} /> : <Moon size={18} />}
+    <button
+      className="icon-btn"
+      aria-label={t('common.themeCycle', { current: t(THEME_LABEL[theme]), next: t(THEME_LABEL[next]) })}
+      onClick={() => onChange(next)}
+    >
+      <Icon size={18} />
     </button>
   );
 }
 
 export function LanguageButton({ language, onChange }: { language: LanguagePreference; onChange: (language: LanguagePreference) => void }) {
+  const t = useTranslation();
   const current = resolveLanguage(language);
-  return <button className="btn-secondary px-2.5 text-xs font-bold" onClick={() => onChange(current === 'es' ? 'en' : 'es')} aria-label="Switch between Spanish and English">{current.toUpperCase()}</button>;
+  const next = nextIn(LANGUAGE_ORDER, language);
+  return <button
+    className="btn-secondary px-2.5 text-xs font-bold"
+    onClick={() => onChange(next)}
+    aria-label={t('common.languageCycle', { current: t(LANGUAGE_LABEL[language]), next: t(LANGUAGE_LABEL[next]) })}
+  >
+    {current.toUpperCase()}
+    {language === 'system' && <span aria-hidden="true" className="ml-1 inline-block size-1 rounded-full bg-brand-500 align-middle" />}
+  </button>;
+}
+
+interface ErrorBoundaryProps {
+  children: ReactNode;
+  onReset?: () => void;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  override state: ErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(): void {
+    // El fallback localizado se renderiza en render(); aquí no se reporta nada fuera.
+  }
+
+  private retry = () => {
+    this.props.onReset?.();
+    this.setState({ hasError: false });
+  };
+
+  override render(): ReactNode {
+    if (!this.state.hasError) return this.props.children;
+    return <LanguageContext.Consumer>
+      {(language) => {
+        const t = createTranslator(language);
+        return <div role="alert" className="card mx-auto max-w-md p-6 text-center">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">{t('common.errorTitle')}</p>
+          <button className="btn-secondary mt-4" onClick={this.retry}>{t('common.errorRetry')}</button>
+        </div>;
+      }}
+    </LanguageContext.Consumer>;
+  }
 }
 
 export function ToolHeader({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {

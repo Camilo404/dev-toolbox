@@ -11,7 +11,7 @@ export function sortJson(input: string, spaces = 2): string {
     if (Array.isArray(value)) return value.map(sortValue);
     if (value && typeof value === 'object') {
       return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-        .sort(([left], [right]) => left.localeCompare(right))
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
         .map(([key, entry]) => [key, sortValue(entry)]));
     }
     return value;
@@ -23,6 +23,23 @@ const typeName = (key: string) => {
   const name = key.replace(/[^a-zA-Z0-9_$]+(.)?/g, (_, char: string) => char?.toUpperCase() ?? '');
   return /^[a-zA-Z_$]/.test(name) ? name[0]!.toUpperCase() + name.slice(1) : `Type${name}`;
 };
+
+// Palabras reservadas de TypeScript/JavaScript: como miembros de interfaz
+// deben ir entrecomilladas para no romper el código generado.
+const RESERVED = new Set([
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default',
+  'delete', 'do', 'else', 'enum', 'export', 'extends', 'false', 'finally',
+  'for', 'function', 'if', 'implements', 'import', 'in', 'instanceof',
+  'interface', 'let', 'new', 'null', 'return', 'super', 'switch', 'this',
+  'throw', 'true', 'try', 'type', 'typeof', 'var', 'void', 'while', 'with',
+  'yield', 'await', 'async', 'as', 'from', 'of', 'satisfies', 'declare',
+  'abstract', 'readonly', 'namespace', 'module', 'package', 'private',
+  'protected', 'public', 'static', 'never', 'unknown', 'any', 'object',
+  'symbol', 'bigint', 'undefined', 'infer', 'keyof', 'override', 'asserts', 'is',
+]);
+
+const safeMemberKey = (key: string): string =>
+  RESERVED.has(key) || !/^[A-Za-z_$][\w$]*$/.test(key) ? JSON.stringify(key) : key;
 
 export function jsonToTypescript(input: string, rootName = 'Root'): string {
   const value: unknown = JSON.parse(input);
@@ -49,8 +66,7 @@ export function jsonToTypescript(input: string, rootName = 'Root'): string {
     if (typeof item === 'object') {
       const interfaceName = allocateName(name);
       const fields = Object.entries(item as Record<string, unknown>).map(([key, entry]) => {
-        const safeKey = /^[a-zA-Z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
-        return `  ${safeKey}: ${infer(entry, typeName(key))};`;
+        return `  ${safeMemberKey(key)}: ${infer(entry, typeName(key))};`;
       });
       interfaces.push(`export interface ${interfaceName} {\n${fields.join('\n')}\n}`);
       return interfaceName;
@@ -63,9 +79,23 @@ export function jsonToTypescript(input: string, rootName = 'Root'): string {
   return `export type ${typeName(rootName)} = ${rootType};`;
 }
 
-function decodeBase64Url(value: string): string {
-  const normalized = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
-  const bytes = Uint8Array.from(atob(normalized), (char) => char.charCodeAt(0));
+function cleanBase64Input(value: string): string {
+  const clean = value.trim().replace(/\s+/g, '');
+  if (clean.length % 4 === 1) throw new Error('El contenido no es Base64 válido.');
+  return clean;
+}
+
+function padBase64(clean: string): string {
+  return clean.padEnd(Math.ceil(clean.length / 4) * 4, '=');
+}
+
+export function encodeBase64Url(input: string): string {
+  return encodeBase64(input).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+export function decodeBase64Url(value: string): string {
+  const normalized = cleanBase64Input(value).replace(/-/g, '+').replace(/_/g, '/');
+  const bytes = Uint8Array.from(atob(padBase64(normalized)), (char) => char.charCodeAt(0));
   return new TextDecoder().decode(bytes);
 }
 
@@ -103,8 +133,18 @@ export function encodeBase64(value: string): string {
 }
 
 export function decodeBase64(value: string): string {
-  const bytes = Uint8Array.from(atob(value.trim()), (char) => char.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(padBase64(cleanBase64Input(value))), (char) => char.charCodeAt(0));
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+export function splitLines(value: string): string[] {
+  return value.split(/\r\n|\r|\n/);
+}
+
+export const TIMESTAMP_MS_THRESHOLD = 100_000_000_000;
+
+export function classifyTimestamp(value: string): 'seconds' | 'milliseconds' {
+  return Math.abs(Number(value.trim())) >= TIMESTAMP_MS_THRESHOLD ? 'milliseconds' : 'seconds';
 }
 
 export function timestampToDate(value: string): Date {
@@ -113,7 +153,7 @@ export function timestampToDate(value: string): Date {
   if (!/^[+-]?\d+$/.test(trimmed)) throw new Error('Introduce un timestamp numérico.');
   const numeric = Number(trimmed);
   if (!Number.isFinite(numeric)) throw new Error('Introduce un timestamp numérico.');
-  const milliseconds = Math.abs(numeric) < 100_000_000_000 ? numeric * 1000 : numeric;
+  const milliseconds = classifyTimestamp(trimmed) === 'milliseconds' ? numeric : numeric * 1000;
   const date = new Date(milliseconds);
   if (Number.isNaN(date.getTime())) throw new Error('El timestamp está fuera del rango válido.');
   return date;
@@ -125,8 +165,8 @@ export interface DiffLine {
 }
 
 export function diffLines(before: string, after: string): DiffLine[] {
-  const left = before.split(/\r\n|\r|\n/);
-  const right = after.split(/\r\n|\r|\n/);
+  const left = splitLines(before);
+  const right = splitLines(after);
   const MAX_DIFF_LINES = 2000;
   const MAX_DIFF_CELLS = MAX_DIFF_LINES * MAX_DIFF_LINES;
   if (left.length > MAX_DIFF_LINES || right.length > MAX_DIFF_LINES || left.length * right.length > MAX_DIFF_CELLS) {

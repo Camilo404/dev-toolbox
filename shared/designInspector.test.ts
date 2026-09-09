@@ -11,6 +11,7 @@ import {
   parseFontFamilies,
   parseLengthPx,
   parseSpacingList,
+  resolveToPx,
   sanitizeBoxSides,
   sanitizeDesignColors,
   sanitizeDesignSnapshot,
@@ -179,9 +180,35 @@ describe('parseSpacingList y collectSpacingValues', () => {
   it('extrae medidas de una instantánea válida', () => {
     const values = collectSpacingValues(validSnapshot);
     expect(values).toContain(8);
-    expect(values).toContain(320.5);
     expect(values).toContain(16);
+    expect(values).not.toContain(320.5);
+    expect(collectSpacingValues(validSnapshot, { includeSize: true })).toContain(320.5);
     expect(collectSpacingValues(null)).toEqual([]);
+  });
+});
+
+describe('resolveToPx', () => {
+  it('resuelve rem/em/% y unidades absolutas', () => {
+    expect(resolveToPx('1.5rem', { rootPx: 16 })).toBe(24);
+    expect(resolveToPx('2em', { rootPx: 16 })).toBe(32);
+    expect(resolveToPx('50%', { parentPx: 200 })).toBe(100);
+    expect(resolveToPx('50%')).toBeNull();
+    expect(resolveToPx('12pt')).toBeCloseTo(16, 1);
+    expect(resolveToPx('12px')).toBe(12);
+    expect(resolveToPx('auto')).toBeNull();
+  });
+
+  it('sanea rem en el modelo de caja en lugar de poner 0', () => {
+    expect(sanitizeBoxSides({ top: '1rem', right: '8px', bottom: 0, left: 0 })).toEqual({ top: 16, right: 8, bottom: 0, left: 0 });
+  });
+});
+
+describe('buildDesignCss extendido', () => {
+  it('emite color, background, shadow y letter-spacing', () => {
+    const css = buildDesignCss(validSnapshot);
+    expect(css).toContain('color: rgb(15, 23, 42);');
+    expect(css).toContain('background-color: #ffffff;');
+    expect(css).toContain('letter-spacing: normal;');
   });
 });
 

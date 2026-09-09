@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeBase64, decodeJwt, diffLines, encodeBase64, formatJson, jsonToTypescript, minifyJson, normalizeJsonForDiff, sortJson, timestampToDate } from './transforms';
+import { classifyTimestamp, decodeBase64, decodeBase64Url, decodeJwt, diffLines, encodeBase64, encodeBase64Url, formatJson, jsonToTypescript, minifyJson, normalizeJsonForDiff, sortJson, TIMESTAMP_MS_THRESHOLD, timestampToDate } from './transforms';
 
 describe('JSON tools', () => {
   it('formats and minifies valid JSON', () => {
@@ -67,6 +67,23 @@ describe('JWT tools', () => {
 
 describe('encoders and timestamps', () => {
   it('round-trips Unicode through Base64', () => expect(decodeBase64(encodeBase64('¡Hola, 世界!'))).toBe('¡Hola, 世界!'));
+  it('round-trips ASCII and emoji through Base64URL with and without padding', () => {
+    expect(decodeBase64Url(encodeBase64Url('hello'))).toBe('hello');
+    expect(decodeBase64Url(encodeBase64Url('🎉 fiesta 🎉'))).toBe('🎉 fiesta 🎉');
+    expect(decodeBase64Url('YWI=')).toBe('ab');
+    expect(decodeBase64Url('YWI')).toBe('ab');
+    expect(encodeBase64Url('ab')).not.toContain('=');
+  });
+  it('decodes Base64 and Base64URL wrapped in whitespace', () => {
+    const wrapped = `  ${encodeBase64('hola mundo').replace(/(.{4})/g, '$1\n')}  `;
+    expect(decodeBase64(wrapped)).toBe('hola mundo');
+    const wrappedUrl = `\n${encodeBase64Url('¡Hola, 世界!').replace(/(.{6})/g, '$1\r\n')}\n`;
+    expect(decodeBase64Url(wrappedUrl)).toBe('¡Hola, 世界!');
+  });
+  it('rejects Base64 with an impossible remainder', () => {
+    expect(() => decodeBase64('abcde')).toThrow('Base64');
+    expect(() => decodeBase64Url('abcde')).toThrow('Base64');
+  });
   it('accepts timestamps in seconds and milliseconds', () => {
     expect(timestampToDate('0').toISOString()).toBe('1970-01-01T00:00:00.000Z');
     expect(timestampToDate('1700000000000').getTime()).toBe(1_700_000_000_000);
@@ -81,6 +98,25 @@ describe('encoders and timestamps', () => {
     expect(timestampToDate('-1').getTime()).toBe(-1_000);
     expect(timestampToDate('-1700000000').getTime()).toBe(-1_700_000_000_000);
     expect(timestampToDate('-1700000000000').getTime()).toBe(-1_700_000_000_000);
+  });
+  it('classifies timestamps at the shared threshold boundary', () => {
+    expect(TIMESTAMP_MS_THRESHOLD).toBe(100_000_000_000);
+    expect(classifyTimestamp('99999999999')).toBe('seconds');
+    expect(classifyTimestamp('100000000000')).toBe('milliseconds');
+    expect(classifyTimestamp('-100000000000')).toBe('milliseconds');
+    expect(classifyTimestamp('  1700000000  ')).toBe('seconds');
+    expect(classifyTimestamp('1700000000000')).toBe('milliseconds');
+  });
+  it('sorts keys by code unit, not by locale collation', () => {
+    expect(Object.keys(JSON.parse(sortJson('{"o":1,"ñ":2,"n":3}')))).toEqual(['n', 'o', 'ñ']);
+    expect(Object.keys(JSON.parse(sortJson('{"z":1,"ä":2,"a":3}')))).toEqual(['a', 'z', 'ä']);
+  });
+  it('quotes reserved words and odd keys in generated interfaces', () => {
+    const result = jsonToTypescript('{"class":"x","type":1,"normal":true,"with-dash":2}');
+    expect(result).toContain('"class": string;');
+    expect(result).toContain('"type": number;');
+    expect(result).toContain('normal: boolean;');
+    expect(result).toContain('"with-dash": number;');
   });
 });
 
@@ -111,6 +147,11 @@ describe('diff tools', () => {
     const big = `${'x\n'.repeat(2_500)}end`;
     expect(() => diffLines(big, 'short')).toThrow(/líneas/);
     expect(() => diffLines('short', big)).toThrow(/líneas/);
+  });
+  it('counts carriage-return-only input in the large-input guard', () => {
+    const bigCr = `${'x\r'.repeat(2_500)}end`;
+    expect(() => diffLines(bigCr, 'short')).toThrow(/líneas/);
+    expect(() => diffLines('short', bigCr)).toThrow(/líneas/);
   });
   it('emits unique interface names when keys normalize to the same name', () => {
     const result = jsonToTypescript('{"user-name":{"id":1},"userName":{"id":2}}');

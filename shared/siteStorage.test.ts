@@ -7,11 +7,15 @@ import {
   getSiteOrigin,
   isSensitiveStorageKey,
   maskStorageValue,
+  sanitizeCacheCensus,
+  sanitizeIdbNames,
   sanitizeSiteCookies,
+  sanitizeStorageCensus,
   sortSiteCookies,
   sortStorageEntries,
   summarizeStorage,
   toStorageEntries,
+  toStorageEntryList,
   truncateDisplay,
 } from './siteStorage';
 
@@ -55,28 +59,46 @@ describe('maskStorageValue', () => {
 });
 
 describe('toStorageEntries', () => {
-  it('devuelve [] ante entradas rotas', () => {
-    expect(toStorageEntries(null)).toEqual([]);
-    expect(toStorageEntries('x')).toEqual([]);
-    expect(toStorageEntries([['a', 'b']])).toEqual([]);
+  it('devuelve vacío ante entradas rotas', () => {
+    expect(toStorageEntries(null)).toEqual({ entries: [], truncated: false, totalSeen: 0 });
+    expect(toStorageEntries('x')).toEqual({ entries: [], truncated: false, totalSeen: 0 });
+    expect(toStorageEntries([['a', 'b']])).toEqual({ entries: [], truncated: false, totalSeen: 0 });
   });
 
-  it('omite claves vacias y calcula tamanos', () => {
-    const entries = toStorageEntries({ theme: 'dark', '   ': 'x', token: 'abc' });
+  it('omite claves vacias y calcula tamanos desde bytes crudos', () => {
+    const { entries, truncated, totalSeen } = toStorageEntries({ theme: 'dark', '   ': 'x', token: 'abc' });
     expect(entries.map((entry) => entry.key)).toEqual(['theme', 'token']);
     expect(entries[1]!.masked).toBe(true);
     expect(entries[0]!.size).toBeGreaterThan(0);
+    expect(truncated).toBe(false);
+    expect(totalSeen).toBe(3);
   });
 
-  it('limita el numero de entradas para no agotar memoria', () => {
+  it('limita el numero de entradas y senala truncado', () => {
     const big: Record<string, string> = {};
     for (let i = 0; i < 600; i++) big[`k${i}`] = 'v';
-    expect(toStorageEntries(big)).toHaveLength(500);
+    const result = toStorageEntries(big);
+    expect(result.entries).toHaveLength(500);
+    expect(result.truncated).toBe(true);
+    expect(result.totalSeen).toBe(600);
+  });
+
+  it('no subestima bytes cuando hay secretos (pre-mascara)', () => {
+    const { entries } = toStorageEntries({ apiKey: 'supersecreto123' });
+    expect(entries[0]!.masked).toBe(true);
+    expect(entries[0]!.size).toBe(new TextEncoder().encode('supersecreto123').byteLength);
+  });
+
+  it('no marca compass ni bypass como sensibles, pero si token y passport', () => {
+    expect(toStorageEntries({ compass: 'x' }).entries[0]!.masked).toBe(false);
+    expect(toStorageEntries({ bypass: 'x' }).entries[0]!.masked).toBe(false);
+    expect(toStorageEntries({ authToken: 'x' }).entries[0]!.masked).toBe(true);
+    expect(toStorageEntries({ passportNumber: 'x' }).entries[0]!.masked).toBe(true);
   });
 });
 
 describe('sort/filter/summarize storage', () => {
-  const entries = toStorageEntries({ zeta: '1', alpha: '2', medio: '3' });
+  const entries = toStorageEntries({ zeta: '1', alpha: '2', medio: '3' }).entries;
 
   it('ordena sin mutar el arreglo original', () => {
     const sorted = sortStorageEntries(entries);
@@ -95,8 +117,9 @@ describe('sort/filter/summarize storage', () => {
   it('resume conteo, bytes y enmascarados', () => {
     expect(summarizeStorage(entries)).toEqual({ count: 3, bytes: expect.any(Number), masked: 0 });
     expect(summarizeStorage(null).count).toBe(0);
-    const withSecret = toStorageEntries({ apiKey: 'x', ok: 'y' });
+    const withSecret = toStorageEntries({ apiKey: 'x', ok: 'y' }).entries;
     expect(summarizeStorage(withSecret).masked).toBe(1);
+    expect(summarizeStorage(withSecret, 500).truncatedFrom).toBe(500);
   });
 
   it('truncateDisplay nunca lanza y respeta el limite', () => {
@@ -132,6 +155,19 @@ describe('cookies del sitio', () => {
   });
 });
 
+describe('censo IndexedDB/CacheStorage (N6, solo nombres)', () => {
+  it('sanea nombres y conteos sin leer valores', () => {
+    expect(sanitizeIdbNames(['db1', '  ', 42, 'db1'])).toEqual(['db1']);
+    expect(sanitizeCacheCensus([{ name: 'v1', count: 12 }, { name: '', count: 1 }, null])).toEqual([{ name: 'v1', count: 12 }]);
+    expect(sanitizeStorageCensus({ idbNames: ['a'], caches: [{ name: 'c', count: 3 }] })).toEqual({ idbNames: ['a'], caches: [{ name: 'c', count: 3 }] });
+    expect(sanitizeStorageCensus(null)).toEqual({ idbNames: [], caches: [] });
+  });
+
+  it('expone lista simple para compatibilidad', () => {
+    expect(toStorageEntryList({ a: '1' }).map((entry) => entry.key)).toEqual(['a']);
+  });
+});
+
 describe('origen y exportacion', () => {
   it('getSiteOrigin falla cerrado ante URLs rotas', () => {
     expect(getSiteOrigin('https://example.com/p?q=1')).toBe('https://example.com');
@@ -156,7 +192,7 @@ describe('origen y exportacion', () => {
       origin: 'https://example.com',
       url: 'https://example.com/',
       cookies: sanitizeSiteCookies([{ name: 'a' }]),
-      local: toStorageEntries({ k: 'v' }),
+      local: toStorageEntries({ k: 'v' }).entries,
       session: [],
     });
     expect(() => JSON.parse(json)).not.toThrow();

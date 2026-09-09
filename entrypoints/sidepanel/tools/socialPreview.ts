@@ -2,6 +2,7 @@
 // Todo el acceso al DOM vive en `SeoTool.tsx`; aquí solo hay
 // saneamiento, medición de longitudes, detección de faltantes, resolución
 // de previews con fallbacks y construcción del export JSON (nunca lanza).
+import { VALID_TWITTER_CARDS as SHARED_TWITTER_CARDS, isAbsoluteHttpUrl as sharedIsAbsoluteHttpUrl, isValidTwitterCard as sharedIsValidTwitterCard } from '@/shared/socialMeta';
 
 export interface SocialPreviewData {
   url: string;
@@ -47,7 +48,9 @@ export const DESCRIPTION_MAX_CHARS = 160;
 
 export const REQUIRED_OPEN_GRAPH = ['og:title', 'og:description', 'og:image', 'og:url'] as const;
 export const REQUIRED_TWITTER = ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'] as const;
-export const VALID_TWITTER_CARDS = ['summary', 'summary_large_image', 'app', 'player'] as const;
+export const VALID_TWITTER_CARDS = SHARED_TWITTER_CARDS;
+export const isAbsoluteHttpUrl = sharedIsAbsoluteHttpUrl;
+export const isValidTwitterCard = sharedIsValidTwitterCard;
 
 const MAX_TEXT_CHARS = 2000;
 const MAX_URL_CHARS = 2048;
@@ -157,24 +160,6 @@ export function findMissingTwitter(data: unknown): string[] {
   } catch {
     return [...REQUIRED_TWITTER];
   }
-}
-
-export function isAbsoluteHttpUrl(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > MAX_URL_CHARS) return false;
-  if (!/^https?:\/\//i.test(trimmed)) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-export function isValidTwitterCard(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  return (VALID_TWITTER_CARDS as readonly string[]).includes(value.trim().toLowerCase());
 }
 
 export function truncateText(value: unknown, maxChars: unknown): string {

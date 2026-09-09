@@ -1,6 +1,6 @@
 import { Camera, Contrast, Crosshair, Download, Eraser, MousePointerClick, Pipette, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { isProtectedPageUrl } from '@/shared/browserPages';
+import { explainInjectionError, isProtectedPageUrl, isStoreListingUrl } from '@/shared/browserPages';
 import {
   addColorToHistory,
   addColorToPalette,
@@ -207,6 +207,7 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
   const [compareHex, setCompareHex] = useState('#ffffff');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [swapHint, setSwapHint] = useState('');
   const offscreenRef = useRef<{ canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | null>(null);
   const previewRef = useRef<HTMLImageElement | null>(null);
   const loupeRef = useRef<HTMLCanvasElement | null>(null);
@@ -274,6 +275,7 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id == null || !tab.url || isProtectedPageUrl(tab.url)) {
+        if (tab?.url && isStoreListingUrl(tab.url)) throw new Error(explainInjectionError({ message: 'chromewebstore' }).es);
         throw new Error(l('Esta página está protegida por el navegador y no se puede capturar.', 'This page is protected by the browser and cannot be captured.'));
       }
       const tabsApi = browser.tabs as unknown as { captureVisibleTab?: (windowId: number, options?: { format?: string }) => Promise<string> };
@@ -303,7 +305,11 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
       offscreenRef.current = null;
       setShot(null);
       setHover(null);
-      setError(reason instanceof Error && reason.message !== 'image' ? reason.message : l('No fue posible capturar la pestaña visible.', 'Could not capture the visible tab.'));
+      if (reason instanceof Error && reason.message !== 'image' && reason.message) {
+        setError(explainInjectionError(reason).es);
+      } else {
+        setError(l('No fue posible capturar la pestaña visible.', 'Could not capture the visible tab.'));
+      }
     } finally {
       setCapturing(false);
     }
@@ -392,6 +398,7 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id == null || !tab.url || isProtectedPageUrl(tab.url)) {
+        if (tab?.url && isStoreListingUrl(tab.url)) throw new Error(explainInjectionError({ message: 'chromewebstore' }).es);
         throw new Error(l('Esta página está protegida por el navegador y no admite inspección.', 'This page is protected by the browser and cannot be inspected.'));
       }
       const results = await browser.scripting.executeScript({ target: { tabId: tab.id }, func: pickElementInPage });
@@ -408,7 +415,7 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
       setNotice(l(`Elemento ${pick.tag.toLowerCase()} capturado con ${pick.colors.length} colores computados.`, `Captured ${pick.tag.toLowerCase()} element with ${pick.colors.length} computed colors.`));
     } catch (reason) {
       setElementPick(null);
-      setError(reason instanceof Error ? reason.message : l('No fue posible inspeccionar el elemento.', 'Could not inspect the element.'));
+      setError(explainInjectionError(reason instanceof Error && reason.message ? reason : l('No fue posible inspeccionar el elemento.', 'Could not inspect the element.')).es);
     } finally {
       setPicking(false);
     }
@@ -451,7 +458,10 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
             <p className="truncate font-mono text-lg font-bold">{hexValue}</p>
             <p className="truncate font-mono text-xs text-slate-500">{rgbValue} · {hslValue}</p>
           </div>
-          <input type="color" className="h-10 w-12 shrink-0 cursor-pointer rounded border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900" value={parsed ? hexValue.slice(0, 7) : '#2563eb'} onChange={(event) => commitColor(event.target.value)} aria-label={l('Selector nativo de color', 'Native color picker')}/>
+          <div className="flex shrink-0 flex-col items-center gap-1">
+            <input type="color" className="h-10 w-12 cursor-pointer rounded border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900" value={parsed ? hexValue.slice(0, 7) : '#2563eb'} onChange={(event) => commitColor(event.target.value)} aria-label={l('Selector nativo de color', 'Native color picker')} title={l('El selector nativo ignora el alfa: el alfa se conserva en el campo manual.', 'The native picker ignores alpha: alpha is preserved in the manual field.')}/>
+            <span className="max-w-24 text-center text-[10px] leading-tight text-slate-400">{l('Nativo ignora alfa', 'Native ignores alpha')}</span>
+          </div>
         </div>
         <div>
           <label className="mb-2 block text-sm font-semibold" htmlFor="color-manual">{l('Valor CSS (hex, rgb, hsl o nombre)', 'CSS value (hex, rgb, hsl, or name)')}</label>
@@ -490,8 +500,8 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
             </div>
             <button className="btn-secondary" onClick={handlePreviewClick}>{hover ? l('Muestrear', 'Sample') : l('Muestrear centro', 'Sample center')}</button>
           </div>
-          <button className="block w-full overflow-hidden rounded-md border border-slate-200 p-0 dark:border-slate-700" onClick={handlePreviewClick} onKeyDown={handlePreviewKeyDown} aria-label={l('Imagen capturada: activa para muestrear el píxel. Con teclado, usa flechas para mover el punto y Enter para muestrear.', 'Captured image: activate to sample the pixel. With keyboard, use arrows to move the point and Enter to sample.')}>
-            <img ref={previewRef} src={shot.dataUrl} alt={l('Captura de la pestaña visible', 'Visible tab capture')} className="block max-h-[420px] w-full cursor-crosshair object-contain bg-slate-100 dark:bg-slate-800" onPointerMove={handlePreviewMove} onMouseMove={handlePreviewMove} onMouseLeave={() => setHover(null)} onPointerLeave={() => setHover(null)} draggable={false}/>
+          <button className="block w-full overflow-hidden rounded-md border border-slate-200 p-0 dark:border-slate-700" style={{ touchAction: 'pan-y' }} onClick={handlePreviewClick} onKeyDown={handlePreviewKeyDown} aria-label={l('Imagen capturada: activa para muestrear el píxel. Con teclado, usa flechas para mover el punto y Enter para muestrear.', 'Captured image: activate to sample the pixel. With keyboard, use arrows to move the point and Enter to sample.')}>
+            <img ref={previewRef} src={shot.dataUrl} alt={l('Captura de la pestaña visible', 'Visible tab capture')} className="block max-h-[420px] w-full cursor-crosshair object-contain bg-slate-100 dark:bg-slate-800" style={{ touchAction: 'pan-y' }} onPointerMove={handlePreviewMove} onPointerDown={handlePreviewMove} onMouseMove={handlePreviewMove} onMouseLeave={() => setHover(null)} onPointerLeave={() => setHover(null)} draggable={false}/>
           </button>
           <p className="text-xs text-slate-500 dark:text-slate-400">{l('Teclado: enfoca la imagen y usa ← → ↑ ↓ (Mayús = 10 px) para mover el punto; Enter muestrea.', 'Keyboard: focus the image and use ← → ↑ ↓ (Shift = 10 px) to move the point; Enter samples.')}</p>
           <div className="flex flex-wrap gap-2">
@@ -552,8 +562,20 @@ export function ColorPickerTool({ state, setState, initialInput = '' }: Props) {
         <input className="field w-36 font-mono" value={compareHex} onChange={(event) => setCompareHex(event.target.value)} spellCheck={false} aria-label={l('Color de comparación', 'Comparison color')}/>
         <button className="btn-secondary" onClick={() => setCompareHex('#ffffff')}>#fff</button>
         <button className="btn-secondary" onClick={() => setCompareHex('#000000')}>#000</button>
-        <button className="btn-secondary" onClick={() => { const next = compareHex; setCompareHex(currentHex); setCurrentHex(normalizeColorHex(next) ?? currentHex); setManual(normalizeColorHex(next) ?? currentHex); }}>{l('Intercambiar', 'Swap')}</button>
+        <button className="btn-secondary" onClick={() => {
+          const parsedNext = parseColor(compareHex);
+          if (!parsedNext) {
+            setSwapHint(l('No se intercambió: el color de comparación no es válido.', 'Not swapped: the comparison color is invalid.'));
+            return;
+          }
+          setSwapHint('');
+          const next = compareHex;
+          setCompareHex(currentHex);
+          setCurrentHex(normalizeColorHex(next) ?? currentHex);
+          setManual(normalizeColorHex(next) ?? currentHex);
+        }}>{l('Intercambiar', 'Swap')}</button>
       </div>
+      {swapHint && <p role="status" className="text-xs text-amber-600 dark:text-amber-400">{swapHint}</p>}
       {!compareParsed && <ErrorMessage message={l('El color de comparación no es válido.', 'The comparison color is invalid.')}/>}
       {wcag && directRatio !== null && <>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">

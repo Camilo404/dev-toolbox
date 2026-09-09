@@ -1,6 +1,8 @@
-import { Box, MousePointerClick, Palette, Ruler, Type } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { isProtectedPageUrl } from '@/shared/browserPages';
+import { Box, Contrast, Download, MousePointerClick, Palette, Ruler, Type } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { explainInjectionError, isProtectedPageUrl, isStoreListingUrl } from '@/shared/browserPages';
+import { getContrastRatio, parseColor } from '@/shared/color';
+import { downloadText } from '@/shared/download';
 import {
   analyzeSpacingScale,
   buildDesignCss,
@@ -14,6 +16,7 @@ import {
 } from '@/shared/designInspector';
 import type { DesignElementSnapshot } from '@/shared/designInspector';
 import { useLocalized } from '@/shared/i18n';
+import { buildAuditFilename } from '@/shared/socialMeta';
 import { CopyButton, EmptyState, ErrorMessage, SectionHeader, Stat, ToolHeader } from '@/shared/ui';
 
 /**
@@ -159,6 +162,10 @@ export function DesignInspectorTool({ initialInput = '' }: { initialInput?: stri
   const [spacingText, setSpacingText] = useState(initialInput);
   const [spacingBase, setSpacingBase] = useState<'auto' | '4' | '8'>('auto');
 
+  useEffect(() => {
+    setSpacingText(initialInput);
+  }, [initialInput]);
+
   const manualValues = useMemo(() => parseSpacingList(spacingText), [spacingText]);
   const autoValues = useMemo(() => (snapshot ? collectSpacingValues(snapshot) : []), [snapshot]);
   const effectiveValues = manualValues.length ? manualValues : autoValues;
@@ -170,6 +177,18 @@ export function DesignInspectorTool({ initialInput = '' }: { initialInput?: stri
   const css = snapshot ? buildDesignCss(snapshot) : '';
   const tokensJson = snapshot ? buildDesignTokensJson(snapshot) : '';
   const markdown = snapshot ? buildDesignMarkdown(snapshot, analysis) : '';
+  const contrast = useMemo(() => {
+    if (!snapshot) return null;
+    const fgRaw = snapshot.colors.find((entry) => entry.label.toLowerCase() === 'color')?.value;
+    const bgRaw = snapshot.colors.find((entry) => entry.label.toLowerCase() === 'background-color')?.value;
+    if (!fgRaw || !bgRaw) return null;
+    const fg = parseColor(fgRaw);
+    const bg = parseColor(bgRaw);
+    if (!fg || !bg) return null;
+    if (fg.a < 1) return null;
+    const ratio = Math.round(getContrastRatio(fg, bg) * 100) / 100;
+    return { ratio, aa: ratio >= 4.5, aaLarge: ratio >= 3 };
+  }, [snapshot]);
 
   const inspectElement = async () => {
     setPicking(true);
@@ -178,6 +197,7 @@ export function DesignInspectorTool({ initialInput = '' }: { initialInput?: stri
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id == null || !tab.url || isProtectedPageUrl(tab.url)) {
+        if (tab?.url && isStoreListingUrl(tab.url)) throw new Error(explainInjectionError({ message: 'chromewebstore' }).es);
         throw new Error(l('Esta página está protegida por el navegador y no admite inspección.', 'This page is protected by the browser and cannot be inspected.'));
       }
       const results = await browser.scripting.executeScript({ target: { tabId: tab.id }, func: pickDesignElementInPage });
@@ -192,7 +212,7 @@ export function DesignInspectorTool({ initialInput = '' }: { initialInput?: stri
       setNotice(l(`Elemento <${parsed.tag.toLowerCase()}> capturado. El resaltado ya se retiró.`, `Captured <${parsed.tag.toLowerCase()}> element. The highlight was removed.`));
     } catch (reason) {
       setSnapshot(null);
-      setError(reason instanceof Error ? reason.message : l('No fue posible inspeccionar el elemento.', 'Could not inspect the element.'));
+      setError(explainInjectionError(reason).es);
     } finally {
       setPicking(false);
     }
@@ -262,6 +282,10 @@ export function DesignInspectorTool({ initialInput = '' }: { initialInput?: stri
               <CopyButton value={entry.value}/>
             </li>)}</ul>
           : <p className="text-sm text-slate-500">{l('El elemento no expuso colores.', 'The element exposed no colors.')}</p>}
+        {contrast && <p className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${contrast.aa ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300' : contrast.aaLarge ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300' : 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'}`}>
+          <Contrast size={14} className="shrink-0" aria-hidden="true"/>
+          {l(`Contraste propio del elemento: ${contrast.ratio}:1 ${contrast.aa ? '(AA)' : contrast.aaLarge ? '(solo AA grande)' : '(no pasa AA)'}`, `Element self contrast: ${contrast.ratio}:1 ${contrast.aa ? '(AA)' : contrast.aaLarge ? '(large AA only)' : '(fails AA)'}`)}
+        </p>}
       </section>
     </>}
 
@@ -280,7 +304,7 @@ export function DesignInspectorTool({ initialInput = '' }: { initialInput?: stri
     </section>
 
     {snapshot && <section className="card mt-4 space-y-3 p-4">
-      <SectionHeader title={l('Exportar', 'Export')} description={l('CSS, tokens JSON y resumen Markdown del elemento.', 'CSS, JSON tokens, and Markdown summary of the element.')} action={<CopyButton value={markdown} label={l('Copiar informe', 'Copy report')}/>}/>
+      <SectionHeader title={l('Exportar', 'Export')} description={l('CSS, tokens JSON y resumen Markdown del elemento.', 'CSS, JSON tokens, and Markdown summary of the element.')} action={<div className="flex flex-wrap gap-2"><CopyButton value={markdown} label={l('Copiar informe', 'Copy report')}/><button className="btn-secondary" onClick={() => downloadText(markdown, buildAuditFilename('design', snapshot.selector || snapshot.tag, 'md'), 'text/markdown')}><Download size={15}/>MD</button><button className="btn-secondary" onClick={() => downloadText(tokensJson, buildAuditFilename('design', snapshot.selector || snapshot.tag, 'json'), 'application/json')}><Download size={15}/>JSON</button></div>}/>
       <div className="grid gap-3 lg:grid-cols-2">
         <div><p className="eyebrow mb-1">CSS</p><pre className="code-output max-h-48 whitespace-pre-wrap">{css}</pre><div className="mt-2"><CopyButton value={css}/></div></div>
         <div><p className="eyebrow mb-1">JSON</p><pre className="code-output max-h-48 whitespace-pre-wrap">{tokensJson}</pre><div className="mt-2"><CopyButton value={tokensJson}/></div></div>
