@@ -22,10 +22,6 @@ const DEFAULT_TIMEOUT_MS = 8000;
 const TRANSIENT_PATTERN = /receiving end does not exist|message port closed|could not establish connection/i;
 const INVALIDATED_PATTERN = /extension context invalidated/i;
 
-export function isTransientMessageError(message: string): boolean {
-  return TRANSIENT_PATTERN.test(message) && !INVALIDATED_PATTERN.test(message);
-}
-
 export function withTimeout<T>(promise: Promise<T>, ms = DEFAULT_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);

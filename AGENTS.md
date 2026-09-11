@@ -11,17 +11,18 @@ Use pnpm and keep `pnpm-lock.yaml` synchronized with dependency changes.
 - `pnpm dev`: start WXT development mode for Chromium browsers.
 - `pnpm dev:firefox`: start development mode for Firefox.
 - `pnpm compile`: type-check the project without emitting files.
-- `pnpm test`: run the Vitest suite once.
+- `pnpm lint`: run ESLint; `pnpm format` / `pnpm format:check`: apply or verify Prettier formatting.
+- `pnpm test`: run the Vitest suite once; `pnpm test:coverage`: run it with coverage thresholds enforced.
 - `pnpm build` or `pnpm build:firefox`: create production extension builds.
 - `pnpm zip` or `pnpm zip:firefox`: package builds for distribution.
 
 ## Coding Style & Naming Conventions
 
-Write ES modules with TypeScript and React function components. Follow the existing two-space indentation, single quotes, and semicolon style. Name components and component files in PascalCase (`JsonTool.tsx`), hooks with a `use` prefix (`useAppState.ts`), and functions/variables in camelCase. Prefer the `@/shared/...` alias for shared imports. Keep tool identifiers consistent with the `ToolId` union and `shared/tools.ts`. No formatter or linter is currently configured, so preserve nearby style and run `pnpm compile` before submitting.
+Write ES modules with TypeScript and React function components. Follow the existing two-space indentation, single quotes, and semicolon style. Name components and component files in PascalCase (`JsonTool.tsx`), hooks with a `use` prefix (`useAppState.ts`), and functions/variables in camelCase. Prefer the `@/shared/...` alias for shared imports. Keep tool identifiers consistent with the `ToolId` union and `shared/tools.ts`. ESLint (`eslint.config.js`) and Prettier are configured — run `pnpm lint` and `pnpm compile` before submitting.
 
 ## Testing Guidelines
 
-Vitest is the test runner. Place focused unit tests beside their modules using `*.test.ts`, as in `shared/transforms.test.ts`. Organize behavior with `describe` and `it`, cover valid inputs and failure cases, and avoid browser APIs in pure utility tests. There is no formal coverage threshold; add regression tests for changed transforms, persistence logic, and other shared behavior.
+Vitest is the test runner. Place focused unit tests beside their modules using `*.test.ts`, as in `shared/transforms.test.ts`. Organize behavior with `describe` and `it`, cover valid inputs and failure cases, and avoid browser APIs in pure utility tests. Coverage thresholds are enforced in `vitest.config.ts` (checked via `pnpm test:coverage`); add regression tests for changed transforms, persistence logic, and other shared behavior.
 
 ## Commit & Pull Request Guidelines
 

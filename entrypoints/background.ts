@@ -30,9 +30,6 @@ const capturedTabs = new Set<number>();
 const cdpTabs = new Set<number>();
 const cdpStartsByTab = new Map<number, Promise<void>>();
 const cdpAttachAt = new Map<number, number>();
-// cdpTabs is the source of truth for CDP ownership; cdpEventTabs tracks which
-// tabs already produced CDP events (kept for diagnostics only).
-const cdpEventTabs = new Set<number>();
 const requestsByTab = new Map<number, Map<string, NetworkRequest>>();
 const bodiesByTab = new Map<number, Map<string, NetworkResponseBody>>();
 const bodyBytesByTab = new Map<number, number>();
@@ -264,7 +261,6 @@ async function startCdpSession(tabId: number) {
     // dejaría estado por tab tras el fallo. Al abortar, el catch hace detach.
     if (!capturedTabs.has(tabId)) throw new BackgroundError('no-active-tab');
     await browser.tabs.get(tabId);
-    cdpEventTabs.delete(tabId);
     cdpTabs.add(tabId);
     cdpAttachAt.set(tabId, Date.now());
   } catch (reason) {
@@ -277,7 +273,6 @@ async function startCdpSession(tabId: number) {
 }
 
 async function stopCdp(tabId: number) {
-  cdpEventTabs.delete(tabId);
   cdpAttachAt.delete(tabId);
   if (!cdpTabs.delete(tabId)) return;
   await browser.debugger.detach({ tabId }).catch(() => undefined);
@@ -362,7 +357,6 @@ function finalizeRedirectLeg(tabId: number, requestId: string, leg: number, redi
 
 function handleCdpEvent(tabId: number, method: string, params: Record<string, unknown>) {
   if (!cdpTabs.has(tabId)) return;
-  if (method === 'Network.requestWillBeSent' || method === 'Network.responseReceived' || method === 'Network.loadingFinished' || method === 'Network.loadingFailed' || method === 'Network.webSocketCreated' || method === 'Network.webSocketWillSendHandshakeRequest' || method === 'Network.webSocketHandshakeResponseReceived' || method === 'Network.webSocketClosed') cdpEventTabs.add(tabId);
   if (method === 'Network.requestWillBeSent') {
     const requestId = String(params.requestId ?? '');
     const request = params.request as Record<string, unknown> | undefined;
@@ -622,7 +616,6 @@ export default defineBackground(() => {
     });
     browser.debugger.onDetach.addListener((source) => {
       if (source.tabId === undefined || !cdpTabs.delete(source.tabId)) return;
-      cdpEventTabs.delete(source.tabId);
       const attachedAt = cdpAttachAt.get(source.tabId) ?? 0;
       cdpAttachAt.delete(source.tabId);
       for (const request of requestsByTab.get(source.tabId)?.values() ?? []) {

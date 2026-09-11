@@ -47,14 +47,6 @@ export function isInlineHandlerAttribute(name: unknown): boolean {
   return INLINE_EVENT_ALLOWLIST.has(lowered.slice(2));
 }
 
-// Etiquetas obsoletas que el recolector debe detectar (paridad con InspectorTool).
-export const DEPRECATED_TAGS: readonly string[] = [
-  'acronym', 'applet', 'basefont', 'bgsound', 'big', 'blink', 'center', 'dir',
-  'font', 'frame', 'frameset', 'isindex', 'keygen', 'listing', 'marquee',
-  'menuitem', 'multicol', 'nextid', 'nobr', 'noembed', 'noframes', 'plaintext',
-  'spacer', 'strike', 'tt', 'u', 'xmp',
-];
-
 export function auditPage(data: PageInspection): PageFinding[] {
   const findings: PageFinding[] = [];
   const add = (...args: Parameters<typeof result>) => findings.push(result(...args));

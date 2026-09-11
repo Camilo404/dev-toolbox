@@ -11,10 +11,6 @@ export function segmentedButtonProps(active: boolean): { 'aria-pressed': boolean
   return { 'aria-pressed': active };
 }
 
-export function liveRegionProps(): { role: 'status'; 'aria-live': 'polite' } {
-  return { role: 'status', 'aria-live': 'polite' };
-}
-
 export function useFieldId(prefix: string): string {
   const raw = useId();
   return `${prefix}-${raw.replace(/[^a-zA-Z0-9_-]/g, '')}`;

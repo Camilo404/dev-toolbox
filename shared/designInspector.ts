@@ -134,7 +134,7 @@ export function resolveToPx(input: unknown, options: ResolveToPxOptions = {}): n
   const parsed = parseCssLength(trimmed);
   if (!parsed) return null;
   const { value, unit } = parsed;
-  if (unit === 'px' || unit === '') return unit === '' && value !== 0 ? round2(value) : round2(value);
+  if (unit === 'px' || unit === '') return round2(value);
   if (unit === 'rem' || unit === 'em') return round2(value * (unit === 'rem' ? rootPx : (parentPx ?? rootPx)));
   if (unit === '%') return parentPx === null ? null : round2((value / 100) * parentPx);
   if (unit === 'pt') return round2((value * 96) / 72);
