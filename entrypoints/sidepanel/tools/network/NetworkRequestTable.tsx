@@ -87,7 +87,7 @@ const RequestRow = memo(function RequestRow({ request, index, bounds, selected, 
     <span className="text-[11px] text-slate-500">{formatBytes(request.resourceSize ?? request.encodedDataLength)}</span>
     <span className="text-[11px] text-slate-500">{request.duration === undefined ? '…' : formatDuration(request.duration)}</span>
     <span className="relative mr-3 h-5 overflow-hidden rounded bg-slate-100 dark:bg-white/5" title={segmentTitle ?? undefined}>
-      {segments ? segments.map((segment) => <span key={segment.key} className={`absolute top-1/2 h-1.5 -translate-y-1/2 ${segmentColor(segment.key, request)}}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }} />)
+      {segments ? segments.map((segment) => <span key={segment.key} className={`absolute top-1/2 h-1.5 -translate-y-1/2 ${segmentColor(segment.key, request)}`} style={{ left: `${segment.left}%`, width: `${segment.width}%` }} />)
         : <span className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${request.state === 'pending' ? 'animate-pulse motion-reduce:animate-none bg-sky-400' : request.state === 'error' || (request.status ?? 0) >= 400 ? 'bg-red-400' : request.fromCache ? 'bg-violet-400' : 'bg-brand-500'}`} style={{ left: `${position.left}%`, width: `${position.width}%` }} />}
     </span>
     <span className={bodyAvailable ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-600'}>{bodyAvailable ? <FileJson2 size={15} /> : <ChevronRight className="transition group-hover:translate-x-0.5" size={15} />}</span>

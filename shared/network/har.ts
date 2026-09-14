@@ -27,8 +27,7 @@ export function normalizeHttpVersion(protocol?: string): string {
   if (normalized === 'h3' || normalized === 'http/3' || normalized === 'http3') return 'HTTP/3';
   if (normalized === 'http/1.1') return 'HTTP/1.1';
   if (normalized === 'http/1.0') return 'HTTP/1.0';
-  if (normalized === 'http/2+quic') return 'HTTP/2';
-  if (normalized.startsWith('http/')) return protocol.trim().toUpperCase().replace('HTTP', 'HTTP');
+  if (normalized.startsWith('http/')) return protocol.trim().toUpperCase();
   return 'HTTP/1.1';
 }
 
