@@ -25,7 +25,21 @@ import {
   truncateText,
 } from './socialPreview';
 
-type SeoView = string;
+type SeoView = 'summary' | SeoCategory;
+
+const SEO_VIEWS: SeoView[] = ['summary', 'essential', 'content', 'technical', 'social', 'ai'];
+
+const SEO_CATEGORY_LABEL: Record<SeoCategory, readonly [string, string]> = {
+  essential: ['Esencial', 'Essential'],
+  content: ['Contenido', 'Content'],
+  technical: ['Técnico', 'Technical'],
+  social: ['Social', 'Social'],
+  ai: ['IA', 'AI'],
+};
+
+function seoViewLabel(view: SeoView, l: LocalizeFn): string {
+  return view === 'summary' ? l('Resumen', 'Summary') : l(...SEO_CATEGORY_LABEL[view]);
+}
 
 const emptyProbe: SeoProbe = {
   fetched: false,
@@ -264,11 +278,10 @@ async function collectPageData(): Promise<SeoPageData> {
 
 export function SeoTool() {
   const l = useLocalized();
-  const VIEWS: SeoView[] = useMemo(() => [l('Resumen', 'Summary'), 'Esencial', 'Contenido', 'Técnico', 'Social', 'IA'], [l]);
   const [data, setData] = useState<SeoSnapshot | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [view, setView] = useState<SeoView>(() => l('Resumen', 'Summary'));
+  const [view, setView] = useState<SeoView>('summary');
   const [onlyIssues, setOnlyIssues] = useState(false);
 
   const findings = useMemo(() => (data ? sortFindings(auditSeo(data)) : []), [data]);
@@ -278,7 +291,7 @@ export function SeoTool() {
   const csv = useMemo(() => buildCsv(findings), [findings]);
   const jsonExport = useMemo(() => (data ? JSON.stringify({ url: data.url, score, findings, snapshot: data }, null, 2) : ''), [data, findings, score]);
 
-  const isSummary = view === 'Resumen' || view === 'Summary';
+  const isSummary = view === 'summary';
   const visibleFindings = findings
     .filter((finding) => isSummary || finding.category === view)
     .filter((finding) => !onlyIssues || finding.status === 'error' || finding.status === 'warning');
@@ -305,7 +318,7 @@ export function SeoTool() {
         descriptionWidthPx: descriptionWidthPx(pageData.description),
         probe: probe ?? emptyProbe,
       });
-      setView(l('Resumen', 'Summary'));
+      setView('summary');
       setOnlyIssues(false);
     } catch (reason) {
       setData(null);
@@ -338,12 +351,12 @@ export function SeoTool() {
 
       <div className="grid grid-cols-3 gap-3">{statusCount(l('Errores', 'Errors'), findings, 'error')}{statusCount(l('Advertencias', 'Warnings'), findings, 'warning')}{statusCount(l('Aprobados', 'Passed'), findings, 'passed')}</div>
 
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">{categoryScores.map((entry) => <CategoryScore key={entry.category} entry={entry}/>)}</section>
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">{categoryScores.map((entry) => <CategoryScore key={entry.category} entry={entry} l={l}/>)}</section>
 
       <SerpPreview data={data} l={l}/>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label={l('Secciones SEO', 'SEO sections')} className="flex gap-1.5 overflow-x-auto pb-1">{VIEWS.map((item) => <button key={item} onClick={() => setView(item)} className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item}</button>)}</nav>
+        <nav aria-label={l('Secciones SEO', 'SEO sections')} className="flex gap-1.5 overflow-x-auto pb-1">{SEO_VIEWS.map((item) => <button key={item} onClick={() => setView(item)} className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{seoViewLabel(item, l)}</button>)}</nav>
         <label className="flex shrink-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><input type="checkbox" className="accent-brand-600" checked={onlyIssues} onChange={(event) => setOnlyIssues(event.target.checked)}/>{l('Solo problemas', 'Issues only')}</label>
       </div>
 
@@ -352,9 +365,9 @@ export function SeoTool() {
         {visibleFindings.length ? visibleFindings.map((finding) => <FindingCard finding={finding} key={finding.id} l={l}/>) : <p className="card p-4 text-sm text-slate-400">{l('Sin hallazgos para este filtro.', 'No findings for this filter.')}</p>}
       </section>
 
-      {(isSummary || view === 'Contenido') && <HeadingTree headings={data.headings} l={l}/>}
-      {(isSummary || view === 'Social') && <SocialPreviews data={data}/>}
-      {(isSummary || view === 'Social') && <SocialData data={data}/>}
+      {(isSummary || view === 'content') && <HeadingTree headings={data.headings} l={l}/>}
+      {(isSummary || view === 'social') && <SocialPreviews data={data}/>}
+      {(isSummary || view === 'social') && <SocialData data={data}/>}
     </div>}
   </>;
 }
@@ -368,9 +381,9 @@ function Score({ value }: { value: number }) {
   return <div className={`grid size-20 shrink-0 place-items-center rounded-full border-4 ${tone}`}><div className="text-center"><strong className="block font-mono text-2xl leading-none">{value}</strong><span className="text-[10px] font-medium uppercase tracking-wide">/ 100</span></div></div>;
 }
 
-function CategoryScore({ entry }: { entry: { category: SeoCategory; score: number; count: number } }) {
+function CategoryScore({ entry, l }: { entry: { category: SeoCategory; score: number; count: number }; l: LocalizeFn }) {
   const tone = entry.score >= 85 ? 'text-emerald-600' : entry.score >= 60 ? 'text-amber-600' : 'text-red-600';
-  return <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/60"><span className="text-xs text-slate-500">{entry.category}</span><p className={`mt-1 font-mono text-lg font-bold ${tone}`}>{entry.count ? entry.score : '—'}</p></div>;
+  return <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/60"><span className="text-xs text-slate-500">{l(...SEO_CATEGORY_LABEL[entry.category])}</span><p className={`mt-1 font-mono text-lg font-bold ${tone}`}>{entry.count ? entry.score : '—'}</p></div>;
 }
 
 function statusCount(label: string, findings: SeoFinding[], status: SeoFinding['status']) {

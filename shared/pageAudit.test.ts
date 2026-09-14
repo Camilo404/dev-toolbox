@@ -166,7 +166,7 @@ describe('page audit', () => {
 
   it('exposes per-category scores and severity sorting', () => {
     const scores = scoreByCategory(auditPage(healthyPage));
-    expect(scores.map((entry) => entry.category)).toEqual(['Rendimiento', 'Accesibilidad', 'Seguridad', 'Calidad', 'Stack']);
+    expect(scores.map((entry) => entry.category)).toEqual(['performance', 'accessibility', 'security', 'quality', 'stack']);
     const sorted = sortFindings(auditPage({ ...healthyPage, quirksMode: true, language: '' }));
     const firstNonError = sorted.findIndex((finding) => finding.status !== 'error');
     expect(sorted.slice(0, firstNonError).every((finding) => finding.status === 'error')).toBe(true);

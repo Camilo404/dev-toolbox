@@ -199,7 +199,7 @@ describe('visualA11y snapshot y puntuación', () => {
     expect(calculateVisualScore(findings)).toBe(100);
     const mixed = sortVisualFindings([
       ...findings.filter((item) => item.id !== 'visual-contrast'),
-      { id: 'visual-contrast', category: 'Contraste', severity: 'error', title: 'x', detail: 'y', recommendation: 'z', weight: 8 } as const,
+      { id: 'visual-contrast', category: 'contrast', severity: 'error', title: 'x', detail: 'y', recommendation: 'z', weight: 8 } as const,
     ]);
     expect(mixed[0]?.severity).toBe('error');
     expect(calculateVisualScore([])).toBe(0);

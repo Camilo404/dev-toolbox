@@ -1,6 +1,6 @@
 import type { InspectCategory, PageFinding, PageFindingStatus, PageInspection } from './types';
 
-const CATEGORIES: InspectCategory[] = ['Rendimiento', 'Accesibilidad', 'Seguridad', 'Calidad', 'Stack'];
+const CATEGORIES: InspectCategory[] = ['performance', 'accessibility', 'security', 'quality', 'stack'];
 
 function result(
   id: string,
@@ -58,7 +58,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   // ---- Rendimiento --------------------------------------------------------
 
   add(
-    'ttfb', 'Rendimiento',
+    'ttfb', 'performance',
     perf.ttfb === null ? 'info' : perf.ttfb > 1800 ? 'error' : perf.ttfb > 800 ? 'warning' : 'passed',
     'Time to First Byte',
     perf.ttfb === null ? 'La página no expuso timing de navegación.' : `${perf.ttfb} ms hasta el primer byte.`,
@@ -105,7 +105,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
           : 'passed';
   const observationLabel = perf.observationMs ? ` · muestra ${perf.observationMs} ms` : '';
   add(
-    'render-timing', 'Rendimiento',
+    'render-timing', 'performance',
     renderStatus,
     'Métricas de pintado (lab)',
     `FCP ${perf.fcp ?? '—'} ms · LCP ${perf.lcp ?? '—'} ms · CLS ${perf.cls ?? '—'} · INP ${inpValue ?? '—'}${typeof inpValue === 'number' ? ' ms' : ''} · DCL ${perf.domContentLoaded} ms · Load ${perf.load} ms${observationLabel}`,
@@ -115,7 +115,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'long-tasks', 'Rendimiento',
+    'long-tasks', 'performance',
     perf.longTasks === 0 ? 'passed' : perf.longTaskTime > 1500 || perf.longTasks > 8 ? 'warning' : 'info',
     `Tareas largas del hilo principal${perf.observationMs ? ` (muestra ${perf.observationMs} ms)` : ' (muestra ~900 ms)'}`,
     perf.longTasks === 0
@@ -127,7 +127,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'js-heap', 'Rendimiento',
+    'js-heap', 'performance',
     perf.jsHeapUsedMb === null ? 'info'
       : perf.jsHeapUsedMb > 100 ? 'warning'
       : perf.jsHeapUsedMb > 50 ? 'info'
@@ -141,7 +141,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'page-weight', 'Rendimiento',
+    'page-weight', 'performance',
     data.resources.transferSize > 6 * 1024 * 1024 ? 'error'
       : data.resources.transferSize > 3 * 1024 * 1024 ? 'warning'
       : 'passed',
@@ -153,7 +153,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
 
   const thirdShare = data.resources.transferSize ? perf.thirdPartyBytes / data.resources.transferSize : 0;
   add(
-    'third-party', 'Rendimiento',
+    'third-party', 'performance',
     thirdShare > 0.6 ? 'warning' : thirdShare > 0.35 ? 'info' : 'passed',
     'Peso de terceros',
     `${mb(perf.thirdPartyBytes)} (${Math.round(thirdShare * 100)}%) desde ${data.resources.externalDomains.length} dominios externos (primera vista; la caché reduce estas cifras en visitas repetidas).`,
@@ -162,7 +162,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'request-count', 'Rendimiento',
+    'request-count', 'performance',
     data.resources.total > 150 ? 'warning' : data.resources.total > 80 ? 'info' : 'passed',
     'Número de peticiones',
     `${data.resources.total} recursos cargados.`,
@@ -171,7 +171,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'render-blocking', 'Rendimiento',
+    'render-blocking', 'performance',
     perf.renderBlocking > 5 ? 'warning' : perf.renderBlocking > 2 ? 'info' : 'passed',
     'Recursos que bloquean el render',
     `${perf.renderBlocking} hojas de estilo o scripts síncronos en el <head>.`,
@@ -180,7 +180,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'dom-size', 'Rendimiento',
+    'dom-size', 'performance',
     data.dom.nodes > 1500 || data.dom.maxDepth > 32 ? 'warning' : data.dom.nodes > 800 ? 'info' : 'passed',
     'Tamaño del DOM',
     `${data.dom.nodes} nodos · profundidad ${data.dom.maxDepth} · ${data.dom.iframes} iframes.`,
@@ -191,7 +191,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   // ---- Accesibilidad ----------------------------------------------------
 
   add(
-    'a11y-lang', 'Accesibilidad',
+    'a11y-lang', 'accessibility',
     !data.language ? 'error' : 'passed',
     'Idioma del documento',
     data.language ? `lang="${data.language}"${data.dir ? ` dir="${data.dir}"` : ''}` : 'El elemento <html> no declara lang.',
@@ -201,7 +201,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-title', 'Accesibilidad',
+    'a11y-title', 'accessibility',
     !data.title.trim() ? 'error' : 'passed',
     'Título del documento',
     data.title.trim() || 'La página no tiene <title>.',
@@ -210,7 +210,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-landmark-main', 'Accesibilidad',
+    'a11y-landmark-main', 'accessibility',
     data.a11y.landmarks.main === 0 ? 'warning' : data.a11y.landmarks.main > 1 ? 'warning' : 'passed',
     'Región principal',
     `main: ${data.a11y.landmarks.main} · nav: ${data.a11y.landmarks.nav} · header: ${data.a11y.landmarks.header} · footer: ${data.a11y.landmarks.footer}`,
@@ -219,7 +219,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-h1', 'Accesibilidad',
+    'a11y-h1', 'accessibility',
     data.headings.h1.length === 0 ? 'error' : data.headings.h1.length > 1 ? 'warning' : 'passed',
     'Encabezado H1',
     `${data.headings.h1.length} encabezados H1.`,
@@ -228,7 +228,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-heading-order', 'Accesibilidad',
+    'a11y-heading-order', 'accessibility',
     data.headingOrderJumps ? 'warning' : 'passed',
     'Orden de encabezados',
     data.headingOrderJumps ? `${data.headingOrderJumps} saltos de nivel (p. ej. H2 → H4).` : 'Sin saltos de nivel.',
@@ -237,7 +237,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-img-alt', 'Accesibilidad',
+    'a11y-img-alt', 'accessibility',
     data.images.missingAlt ? 'error' : 'passed',
     'Imágenes sin alt',
     data.images.missingAlt
@@ -249,7 +249,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-control-name', 'Accesibilidad',
+    'a11y-control-name', 'accessibility',
     data.a11y.controlsNoName > 0 ? 'error' : 'passed',
     'Controles sin nombre accesible',
     data.a11y.controlsNoName > 0
@@ -261,7 +261,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-input-label', 'Accesibilidad',
+    'a11y-input-label', 'accessibility',
     data.a11y.inputsNoLabel > 0 ? 'error' : 'passed',
     'Campos de formulario sin etiqueta',
     data.a11y.inputsNoLabel > 0
@@ -273,7 +273,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-aria-refs', 'Accesibilidad',
+    'a11y-aria-refs', 'accessibility',
     data.a11y.ariaRefsBroken > 0 ? 'error' : 'passed',
     'Referencias ARIA rotas',
     data.a11y.ariaRefsBroken > 0
@@ -284,7 +284,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-tabindex', 'Accesibilidad',
+    'a11y-tabindex', 'accessibility',
     data.a11y.positiveTabindex > 0 ? 'warning' : 'passed',
     'tabindex positivo',
     data.a11y.positiveTabindex > 0
@@ -295,7 +295,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-skip-link', 'Accesibilidad',
+    'a11y-skip-link', 'accessibility',
     data.a11y.skipLink ? 'passed' : 'info',
     'Enlace para saltar al contenido',
     data.a11y.skipLink ? 'Se detectó un enlace "saltar al contenido".' : 'No se detectó un skip link.',
@@ -304,7 +304,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-viewport-zoom', 'Accesibilidad',
+    'a11y-viewport-zoom', 'accessibility',
     data.viewportBlocksZoom ? 'warning' : 'passed',
     'Zoom del usuario',
     data.viewportBlocksZoom ? `El viewport bloquea el zoom: ${data.viewportContent}` : 'El viewport permite hacer zoom.',
@@ -313,7 +313,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'a11y-autofocus', 'Accesibilidad',
+    'a11y-autofocus', 'accessibility',
     data.a11y.autofocus > 0 ? 'warning' : 'passed',
     'Atributo autofocus',
     data.a11y.autofocus > 0
@@ -327,7 +327,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   // ---- Seguridad ------------------------------------------------------
 
   add(
-    'sec-https', 'Seguridad',
+    'sec-https', 'security',
     isHttps ? 'passed' : 'error',
     'HTTPS',
     isHttps ? 'La página se sirve por HTTPS.' : 'La página no usa HTTPS.',
@@ -336,7 +336,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-mixed-content', 'Seguridad',
+    'sec-mixed-content', 'security',
     data.security.mixedContent > 0 ? 'error' : 'passed',
     'Contenido mixto',
     data.security.mixedContent > 0
@@ -347,7 +347,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-csp', 'Seguridad',
+    'sec-csp', 'security',
     !probe.fetched ? 'info'
       : !headers.csp && !headers.cspReportOnly ? 'warning'
       : !headers.csp && headers.cspReportOnly ? 'info'
@@ -364,7 +364,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-nosniff', 'Seguridad',
+    'sec-nosniff', 'security',
     !probe.fetched ? 'info' : /nosniff/i.test(headers.xContentTypeOptions) ? 'passed' : 'warning',
     'X-Content-Type-Options',
     !probe.fetched ? 'No verificado.' : headers.xContentTypeOptions ? headers.xContentTypeOptions : 'Ausente.',
@@ -373,7 +373,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-framing', 'Seguridad',
+    'sec-framing', 'security',
     !probe.fetched ? 'info'
       : headers.xFrameOptions || /frame-ancestors/i.test(headers.csp) ? 'passed'
       : 'warning',
@@ -387,7 +387,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-hsts', 'Seguridad',
+    'sec-hsts', 'security',
     !probe.fetched ? 'info' : !isHttps ? 'info' : headers.hsts ? 'passed' : 'warning',
     'HSTS',
     !probe.fetched ? 'No verificado.' : headers.hsts ? `Strict-Transport-Security: ${headers.hsts}` : 'Sin cabecera HSTS.',
@@ -396,7 +396,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-referrer-policy', 'Seguridad',
+    'sec-referrer-policy', 'security',
     !probe.fetched ? 'info' : headers.referrerPolicy ? 'passed' : 'info',
     'Referrer-Policy',
     !probe.fetched ? 'No verificado.' : headers.referrerPolicy || 'Sin cabecera Referrer-Policy explícita.',
@@ -405,7 +405,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-permissions-policy', 'Seguridad',
+    'sec-permissions-policy', 'security',
     !probe.fetched ? 'info' : headers.permissionsPolicy ? 'passed' : 'info',
     'Permissions-Policy',
     !probe.fetched ? 'No verificado.' : headers.permissionsPolicy || 'Sin cabecera Permissions-Policy.',
@@ -414,7 +414,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-coop-coep', 'Seguridad',
+    'sec-coop-coep', 'security',
     !probe.fetched ? 'info'
       : headers.coop && headers.coep ? 'passed'
       : !headers.coop && !headers.coep ? 'warning'
@@ -432,7 +432,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-unsafe-blank', 'Seguridad',
+    'sec-unsafe-blank', 'security',
     data.links.unsafeBlank > 0 ? 'warning' : 'passed',
     'target="_blank" sin rel',
     data.links.unsafeBlank > 0
@@ -443,7 +443,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-js-url', 'Seguridad',
+    'sec-js-url', 'security',
     data.links.jsUrl > 0 ? 'warning' : 'passed',
     'Enlaces javascript:',
     data.links.jsUrl > 0 ? `${data.links.jsUrl} enlaces usan href="javascript:".` : 'Sin enlaces javascript:.',
@@ -452,7 +452,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-sri', 'Seguridad',
+    'sec-sri', 'security',
     data.quality.scriptsNoSri > 0 ? 'info' : 'passed',
     'Subresource Integrity',
     data.quality.scriptsNoSri > 0
@@ -463,7 +463,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-password-http', 'Seguridad',
+    'sec-password-http', 'security',
     data.security.passwordFormsOnHttp > 0 ? 'error' : 'passed',
     'Contraseñas sobre HTTP',
     data.security.passwordFormsOnHttp > 0
@@ -474,7 +474,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-form-action-http', 'Seguridad',
+    'sec-form-action-http', 'security',
     data.security.formsToHttp > 0 ? 'error' : 'passed',
     'Formularios que envían a HTTP',
     data.security.formsToHttp > 0
@@ -486,7 +486,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
 
   const insecureCookies = probe.cookies.filter((cookie) => !cookie.secure || cookie.sameSite === 'no_restriction' || cookie.sameSite === '');
   add(
-    'sec-cookies', 'Seguridad',
+    'sec-cookies', 'security',
     !probe.cookiesAvailable ? 'info' : insecureCookies.length ? 'warning' : probe.cookies.length ? 'passed' : 'info',
     'Atributos de cookies',
     !probe.cookiesAvailable ? 'No se pudo leer el almacén de cookies.'
@@ -499,7 +499,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'sec-version-disclosure', 'Seguridad',
+    'sec-version-disclosure', 'security',
     !probe.fetched ? 'info' : headers.xPoweredBy || /\/\d/.test(headers.server) ? 'info' : 'passed',
     'Divulgación de versiones',
     !probe.fetched ? 'No verificado.'
@@ -511,7 +511,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   // ---- Calidad -----------------------------------------------------
 
   add(
-    'q-doctype', 'Calidad',
+    'q-doctype', 'quality',
     data.quirksMode ? 'error' : data.doctype !== 'html5' ? 'warning' : 'passed',
     'DOCTYPE y modo de renderizado',
     data.quirksMode
@@ -524,7 +524,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'q-charset', 'Calidad',
+    'q-charset', 'quality',
     !data.charset ? 'warning' : 'passed',
     'Codificación de caracteres',
     data.charset || 'Sin codificación declarada.',
@@ -533,7 +533,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'q-duplicate-ids', 'Calidad',
+    'q-duplicate-ids', 'quality',
     data.dom.duplicateIds.length ? 'warning' : 'passed',
     'IDs duplicados',
     data.dom.duplicateIds.length
@@ -544,7 +544,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'q-deprecated-tags', 'Calidad',
+    'q-deprecated-tags', 'quality',
     data.quality.deprecatedTags.length ? 'warning' : 'passed',
     'Elementos obsoletos',
     data.quality.deprecatedTags.length
@@ -555,7 +555,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'q-inline-handlers', 'Calidad',
+    'q-inline-handlers', 'quality',
     data.quality.inlineEventHandlers > 15 ? 'warning' : data.quality.inlineEventHandlers > 0 ? 'info' : 'passed',
     'Manejadores de eventos en línea',
     `${data.quality.inlineEventHandlers} atributos on* en el HTML · ${data.quality.inlineStyles} atributos style.`,
@@ -564,7 +564,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'q-iframe-sandbox', 'Calidad',
+    'q-iframe-sandbox', 'quality',
     data.dom.crossOriginIframesNoSandbox > 0 ? 'info' : 'passed',
     'iframes de otros orígenes sin sandbox',
     data.dom.crossOriginIframesNoSandbox > 0
@@ -577,7 +577,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   // ---- Stack -----------------------------------------------------
 
   add(
-    'stack-frameworks', 'Stack',
+    'stack-frameworks', 'stack',
     'info',
     'Frameworks y librerías',
     [
@@ -590,7 +590,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'stack-third-parties', 'Stack',
+    'stack-third-parties', 'stack',
     'info',
     'Terceros detectados',
     [
@@ -603,7 +603,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'stack-fonts', 'Stack',
+    'stack-fonts', 'stack',
     data.fonts.count > 4 ? 'warning' : 'info',
     'Fuentes web',
     data.fonts.count
@@ -614,7 +614,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'stack-service-worker', 'Stack',
+    'stack-service-worker', 'stack',
     data.serviceWorker ? 'passed' : 'info',
     'Service worker',
     data.serviceWorker ? 'Hay un service worker registrado.' : 'Sin service worker.',
@@ -623,7 +623,7 @@ export function auditPage(data: PageInspection): PageFinding[] {
   );
 
   add(
-    'stack-pwa-manifest', 'Stack',
+    'stack-pwa-manifest', 'stack',
     data.manifest ? 'passed' : 'info',
     'Manifiesto de aplicación web',
     data.manifest || 'Sin <link rel="manifest">.',

@@ -12,7 +12,7 @@ import { isAbsoluteHttpUrl, isValidTwitterCard, stripTrackingParams } from './so
 
 export { isAbsoluteHttpUrl, isValidTwitterCard, stripTrackingParams };
 
-const CATEGORIES: SeoCategory[] = ['Esencial', 'Contenido', 'Técnico', 'Social', 'IA'];
+const CATEGORIES: SeoCategory[] = ['essential', 'content', 'technical', 'social', 'ai'];
 
 // Tipos que siguen generando resultados enriquecidos visuales en Google.
 // `Person`, `WebSite` y `ProfilePage` son útiles para IA/conocimiento pero
@@ -88,7 +88,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   // ---- Esencial ---------------------------------------------------------------
 
   add(
-    'title', 'Esencial',
+    'title', 'essential',
     !titleLength ? 'error' : !between(tw, SERP_TITLE_MIN_PX, SERP_TITLE_MAX_PX) ? 'warning' : 'passed',
     'Título de la página',
     !titleLength
@@ -100,7 +100,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'description', 'Esencial',
+    'description', 'essential',
     !descriptionLength ? 'warning'
       : dw > SERP_DESC_MAX_PX ? 'warning'
       : dw < SERP_DESC_MIN_PX ? 'warning'
@@ -115,7 +115,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'canonical', 'Esencial',
+    'canonical', 'essential',
     data.canonicalCount > 1 ? 'error'
       : !data.canonical ? 'warning'
       : !/^https?:\/\//i.test(data.canonical) ? 'warning'
@@ -134,7 +134,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   if (data.canonical && /^https?:\/\//i.test(data.canonical)) {
     const mismatch = normalizeUrl(data.canonical) !== normalizeUrl(data.url);
     add(
-      'canonical-target', 'Esencial',
+      'canonical-target', 'essential',
       mismatch ? 'info' : 'passed',
       'Destino de la canónica',
       mismatch
@@ -146,7 +146,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   }
 
   add(
-    'robots', 'Esencial',
+    'robots', 'essential',
     /(?:^|[\s,])noindex\b/.test(robots) || /(?:^|[\s,])noindex\b/.test(googlebot) ? 'error' : 'passed',
     'Directivas de indexación (meta)',
     data.robots || data.metaRobotsGooglebot
@@ -159,7 +159,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
 
   const xRobots = probe.http.headers.xRobotsTag.toLowerCase();
   add(
-    'x-robots-tag', 'Esencial',
+    'x-robots-tag', 'essential',
     !probe.fetched ? 'info'
       : /\bnoindex\b|\bnone\b/.test(xRobots) ? 'error'
       : /\bnofollow\b/.test(xRobots) ? 'warning'
@@ -179,7 +179,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
     ? 'No se pudo obtener la respuesta HTTP de la URL.'
     : `${probe.http.status}${probe.http.redirected ? ` tras redirección a ${probe.http.finalUrl}` : ''}${chainLength ? ` · ${chainLength} salto(s)` : ''}${probeContext ? ` · contexto ${probeContext} (sin cookies: puede diferir de una página con sesión)` : ''}`;
   add(
-    'http-status', 'Esencial',
+    'http-status', 'essential',
     !probe.fetched ? 'info'
       : probe.http.status >= 400 ? 'error'
       : chainLength > 2 ? 'warning'
@@ -196,7 +196,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'robots-txt', 'Esencial',
+    'robots-txt', 'essential',
     !probe.fetched ? 'info'
       : probe.robotsTxt.blocksThisUrl ? 'error'
       : !probe.robotsTxt.found ? 'warning'
@@ -212,7 +212,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'sitemap', 'Esencial',
+    'sitemap', 'essential',
     !probe.fetched ? 'info'
       : !probe.sitemap.found ? 'warning'
       : !probe.sitemap.valid ? 'warning'
@@ -231,7 +231,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   // ---- Contenido ------------------------------------------------------------
 
   add(
-    'h1', 'Contenido',
+    'h1', 'content',
     h1.length === 0 ? 'error' : h1.length > 1 ? 'warning' : 'passed',
     'Encabezado H1',
     `Se encontraron ${h1.length} encabezados H1.`,
@@ -240,7 +240,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'heading-order', 'Contenido',
+    'heading-order', 'content',
     headingJumps ? 'warning' : 'passed',
     'Jerarquía de encabezados',
     headingJumps ? `Hay ${headingJumps} saltos de nivel en la jerarquía.` : 'No se detectaron saltos de nivel.',
@@ -250,7 +250,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
 
   const emptyHeadings = data.headings.filter((heading) => heading.text.trim() === '').length;
   add(
-    'headings-empty', 'Contenido',
+    'headings-empty', 'content',
     emptyHeadings ? 'warning' : 'passed',
     'Encabezados vacíos',
     emptyHeadings
@@ -264,7 +264,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   const duplicateH2 = h2Texts.length - new Set(h2Texts).size;
   if (data.headings.length) {
     add(
-      'headings-duplicate-h2', 'Contenido',
+      'headings-duplicate-h2', 'content',
       duplicateH2 ? 'info' : 'passed',
       'H2 duplicados',
       duplicateH2
@@ -282,7 +282,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
     const titleLower = data.title.toLowerCase();
     const overlap = words.some((word) => titleLower.includes(word));
     add(
-      'title-h1', 'Contenido',
+      'title-h1', 'content',
       overlap ? 'passed' : 'info',
       'Coherencia título / H1',
       overlap ? 'El H1 y el <title> comparten el tema principal.' : `H1 «${h1Text}» y <title> apenas coinciden.`,
@@ -292,7 +292,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   }
 
   add(
-    'image-alt', 'Contenido',
+    'image-alt', 'content',
     data.images.missingAlt ? 'error' : 'passed',
     'Texto alternativo',
     data.images.missingAlt
@@ -304,7 +304,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'image-size', 'Contenido',
+    'image-size', 'content',
     data.images.missingDimensions ? 'warning' : 'passed',
     'Dimensiones de imágenes',
     data.images.missingDimensions
@@ -316,7 +316,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
 
   if (data.images.total > 2) {
     add(
-      'image-lazy', 'Contenido',
+      'image-lazy', 'content',
       data.images.lazyLoaded === 0 ? 'warning' : 'passed',
       'Carga diferida de imágenes',
       data.images.lazyLoaded === 0
@@ -326,7 +326,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
       2,
     );
     add(
-      'image-format', 'Contenido',
+      'image-format', 'content',
       data.images.nextGen / data.images.total < 0.5 ? 'info' : 'passed',
       'Formatos de imagen modernos',
       `${data.images.nextGen} de ${data.images.total} imágenes usan WebP o AVIF.`,
@@ -336,7 +336,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   }
 
   add(
-    'link-text', 'Contenido',
+    'link-text', 'content',
     data.links.emptyText ? 'warning' : 'passed',
     'Texto de enlaces',
     data.links.emptyText
@@ -347,7 +347,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'generic-anchors', 'Contenido',
+    'generic-anchors', 'content',
     data.links.genericText > 2 ? 'warning' : data.links.genericText ? 'info' : 'passed',
     'Anclas descriptivas',
     data.links.genericText
@@ -358,7 +358,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'content-depth', 'Contenido',
+    'content-depth', 'content',
     data.wordCount < 300 ? 'warning' : data.wordCount < 600 ? 'info' : 'passed',
     'Profundidad de contenido',
     `${data.wordCount} palabras visibles.`,
@@ -368,7 +368,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'text-html-ratio', 'Contenido',
+    'text-html-ratio', 'content',
     data.textHtmlRatio < 0.08 ? 'info' : 'passed',
     'Ratio texto / HTML',
     `${Math.round(data.textHtmlRatio * 100)}% del HTML es texto visible.`,
@@ -386,7 +386,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
   const underscoreOnly = !uglyUrl && !!parsedUrl && /_/.test(parsedUrl.pathname);
   add(
-    'descriptive-url', 'Contenido',
+    'descriptive-url', 'content',
     uglyUrl ? 'warning' : underscoreOnly ? 'info' : 'passed',
     'URL descriptiva',
     uglyUrl ? `La URL usa parámetros, IDs o caracteres poco legibles: ${data.url}`
@@ -398,7 +398,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'eeat-signals', 'Contenido',
+    'eeat-signals', 'content',
     !data.author && !data.publishedDate ? 'info' : 'passed',
     'Señales de autoría y fecha (E-E-A-T)',
     data.author || data.publishedDate
@@ -409,7 +409,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'breadcrumb', 'Contenido',
+    'breadcrumb', 'content',
     data.breadcrumb ? 'passed' : 'info',
     'Migas de pan',
     data.breadcrumb ? 'Se detectó una estructura de breadcrumb.' : 'No se detectó breadcrumb (BreadcrumbList ni nav de migas).',
@@ -421,7 +421,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   // ---- Técnico ------------------------------------------------------------
 
   add(
-    'language', 'Técnico',
+    'language', 'technical',
     !data.language ? 'error' : 'passed',
     'Idioma del documento',
     data.language || 'El elemento <html> no declara lang.',
@@ -430,7 +430,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'viewport', 'Técnico',
+    'viewport', 'technical',
     !data.viewport ? 'warning' : 'passed',
     'Viewport móvil',
     data.viewport || 'No se encontró meta viewport.',
@@ -439,7 +439,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'viewport-zoom', 'Técnico',
+    'viewport-zoom', 'technical',
     data.viewportBlocksZoom ? 'warning' : 'passed',
     'Zoom del usuario',
     data.viewportBlocksZoom
@@ -450,7 +450,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'charset', 'Técnico',
+    'charset', 'technical',
     !data.charset ? 'warning' : !data.charsetEarly ? 'warning' : 'passed',
     'Codificación',
     !data.charset ? 'No se detectó una codificación declarada.'
@@ -461,7 +461,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'https', 'Técnico',
+    'https', 'technical',
     isHttps ? 'passed' : 'error',
     'HTTPS',
     isHttps ? 'La página usa HTTPS.' : 'La página no usa HTTPS.',
@@ -470,7 +470,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'mixed-content', 'Técnico',
+    'mixed-content', 'technical',
     data.links.insecure ? 'warning' : 'passed',
     'Contenido mixto',
     data.links.insecure
@@ -481,7 +481,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'hsts', 'Técnico',
+    'hsts', 'technical',
     !probe.fetched ? 'info' : !isHttps ? 'info' : probe.http.headers.hsts ? 'passed' : 'info',
     'HSTS',
     !probe.fetched ? 'No se pudo comprobar la cabecera.'
@@ -492,7 +492,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'compression', 'Técnico',
+    'compression', 'technical',
     !probe.fetched ? 'info'
       : /\b(gzip|br|deflate|zstd)\b/.test(probe.http.headers.contentEncoding.toLowerCase()) ? 'passed'
       : 'warning',
@@ -505,7 +505,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'meta-refresh', 'Técnico',
+    'meta-refresh', 'technical',
     data.metaRefresh ? 'error' : 'passed',
     'Redirección por meta refresh',
     data.metaRefresh ? `<meta http-equiv="refresh"> presente: ${data.metaRefresh}` : 'Sin meta refresh.',
@@ -514,7 +514,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'favicon', 'Técnico',
+    'favicon', 'technical',
     data.favicon ? 'passed' : 'warning',
     'Favicon',
     data.favicon || 'No se encontró un icono enlazado.',
@@ -524,7 +524,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'dom-size', 'Técnico',
+    'dom-size', 'technical',
     data.domNodes > 1500 || data.domDepth > 32 ? 'warning' : data.domNodes > 800 ? 'info' : 'passed',
     'Tamaño del DOM',
     `${data.domNodes} nodos · profundidad máxima ${data.domDepth}.`,
@@ -544,7 +544,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
       badHrefs.length ? `URL no absolutas: ${badHrefs.slice(0, 5).join(', ')}${badHrefs.length > 5 ? '…' : ''}` : '',
     ].filter(Boolean);
     add(
-      'hreflang', 'Técnico',
+      'hreflang', 'technical',
       status,
       'Anotaciones hreflang',
       parts.join(' · '),
@@ -580,7 +580,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
           ? 'info'
           : 'passed';
   add(
-    'core-web-vitals', 'Técnico',
+    'core-web-vitals', 'technical',
     vitalsStatus,
     'Core Web Vitals (lab)',
     `LCP ${v.lcp ?? '—'} ms · CLS ${v.cls ?? '—'} · INP ${v.inp ?? '—'} ms · TTFB ${v.ttfb ?? '—'} ms · FCP ${v.fcp ?? '—'} ms`,
@@ -595,7 +595,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   const missingOpenGraph = requiredOpenGraph.filter((key) => !data.openGraph[key]);
   const ogImage = data.openGraph['og:image'] ?? '';
   add(
-    'open-graph', 'Social',
+    'open-graph', 'social',
     missingOpenGraph.length ? 'warning' : ogImage && !isAbsoluteHttpUrl(ogImage) ? 'warning' : 'passed',
     'Open Graph',
     missingOpenGraph.length
@@ -608,7 +608,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'og-type', 'Social',
+    'og-type', 'social',
     data.openGraph['og:type'] ? 'passed' : 'info',
     'og:type',
     data.openGraph['og:type'] || 'No se declaró og:type (por defecto se asume "website").',
@@ -621,7 +621,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   const twitterCardValue = (data.twitter['twitter:card'] ?? '').trim();
   const twitterCardInvalid = !missingTwitter.length && twitterCardValue && !isValidTwitterCard(twitterCardValue);
   add(
-    'twitter-card', 'Social',
+    'twitter-card', 'social',
     missingTwitter.length ? 'warning' : twitterCardInvalid ? 'warning' : 'passed',
     'Twitter Card',
     missingTwitter.length
@@ -635,7 +635,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
 
   const invalidJsonLd = data.jsonLd.filter((item) => !item.valid).length;
   add(
-    'structured-data', 'Social',
+    'structured-data', 'social',
     !data.jsonLd.length ? 'warning' : invalidJsonLd ? 'error' : 'passed',
     'Datos estructurados',
     !data.jsonLd.length
@@ -649,7 +649,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   if (data.jsonLd.length) {
     const deprecated = [...new Set(data.jsonLd.flatMap((item) => item.deprecated))];
     add(
-      'structured-data-deprecated', 'Social',
+      'structured-data-deprecated', 'social',
       deprecated.length ? 'warning' : 'passed',
       'Tipos de schema sin resultados enriquecidos',
       deprecated.length
@@ -661,7 +661,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
 
     const missingProps = [...new Set(data.jsonLd.flatMap((item) => item.missingProps))];
     add(
-      'structured-data-props', 'Social',
+      'structured-data-props', 'social',
       missingProps.length ? 'warning' : 'passed',
       'Propiedades obligatorias de schema',
       missingProps.length
@@ -674,7 +674,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
     const eligible = data.jsonLd.some((item) => item.types.some((type) => RICH_RESULT_SCHEMA.has(type)));
     const aiUseful = data.jsonLd.some((item) => item.types.some((type) => AI_USEFUL_SCHEMA.has(type)));
     add(
-      'structured-data-eligible', 'Social',
+      'structured-data-eligible', 'social',
       eligible ? 'passed' : 'info',
       'Elegibilidad para resultados enriquecidos',
       eligible
@@ -690,7 +690,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   // ---- IA (motores generativos) --------------------------------------------
 
   add(
-    'ai-bots', 'IA',
+    'ai-bots', 'ai',
     !probe.fetched ? 'info' : probe.robotsTxt.blockedAiBots.length ? 'info' : 'passed',
     'Acceso de bots de IA',
     !probe.fetched ? 'No se pudo comprobar robots.txt.'
@@ -702,7 +702,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   );
 
   add(
-    'llms-txt', 'IA',
+    'llms-txt', 'ai',
     !probe.fetched ? 'info' : probe.llmsTxt.found ? 'passed' : 'info',
     'Archivo llms.txt',
     !probe.fetched ? 'No se pudo comprobar /llms.txt.'
@@ -715,7 +715,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
   const rendered = data.wordCount;
   const raw = probe.rawWordCount;
   add(
-    'ssr-content', 'IA',
+    'ssr-content', 'ai',
     !probe.fetched ? 'info'
       : rendered > 120 && raw < rendered * 0.3 ? 'warning'
       : 'passed',
@@ -728,7 +728,7 @@ export function auditSeo(data: SeoSnapshot | (SeoPageData & { titleWidthPx?: num
 
   const answerable = between(data.firstParagraph.length, 40, 360) && data.headings.length >= 2;
   add(
-    'answerable-format', 'IA',
+    'answerable-format', 'ai',
     answerable ? 'passed' : 'info',
     'Formato apto para respuestas de IA (heurística)',
     answerable

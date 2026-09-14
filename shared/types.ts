@@ -122,7 +122,7 @@ export interface PageInspection {
   probe: InspectProbe;
 }
 
-export type InspectCategory = 'Rendimiento' | 'Accesibilidad' | 'Seguridad' | 'Calidad' | 'Stack';
+export type InspectCategory = 'performance' | 'accessibility' | 'security' | 'quality' | 'stack';
 export type PageFindingStatus = 'error' | 'warning' | 'passed' | 'info';
 
 export interface PageFinding {
@@ -249,7 +249,7 @@ export type SeoSnapshot = SeoPageData & {
 
 export type SeoFindingStatus = 'error' | 'warning' | 'passed' | 'info';
 
-export type SeoCategory = 'Esencial' | 'Contenido' | 'Social' | 'Técnico' | 'IA';
+export type SeoCategory = 'essential' | 'content' | 'social' | 'technical' | 'ai';
 
 export interface SeoFinding {
   id: string;

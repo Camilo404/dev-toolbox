@@ -155,7 +155,7 @@ describe('SEO audit', () => {
 
   it('exposes per-category scores', () => {
     const scores = scoreByCategory(auditSeo(healthyPage));
-    expect(scores.map((entry) => entry.category)).toEqual(['Esencial', 'Contenido', 'Técnico', 'Social', 'IA']);
+    expect(scores.map((entry) => entry.category)).toEqual(['essential', 'content', 'technical', 'social', 'ai']);
     expect(scores.every((entry) => entry.score === 100)).toBe(true);
   });
 

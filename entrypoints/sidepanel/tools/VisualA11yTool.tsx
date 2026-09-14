@@ -17,8 +17,22 @@ import {
 import type { VisualCategory, VisualFinding, VisualHighlight, VisualSnapshot } from '@/shared/visualA11y';
 import { buildAuditFilename } from '@/shared/socialMeta';
 
-type VisualView = 'Resumen' | VisualCategory;
-const VIEWS: VisualView[] = ['Resumen', 'Contraste', 'Táctil', 'Foco', 'Movimiento', 'Viewport'];
+type VisualView = 'summary' | VisualCategory;
+const VIEWS: VisualView[] = ['summary', 'contrast', 'touch', 'focus', 'motion', 'viewport'];
+
+type LocalizeFn = (es: string, en: string) => string;
+
+const VISUAL_CATEGORY_LABEL: Record<VisualCategory, readonly [string, string]> = {
+  contrast: ['Contraste', 'Contrast'],
+  touch: ['Táctil', 'Touch'],
+  focus: ['Foco', 'Focus'],
+  motion: ['Movimiento', 'Motion'],
+  viewport: ['Viewport', 'Viewport'],
+};
+
+function visualViewLabel(view: VisualView, l: LocalizeFn): string {
+  return view === 'summary' ? l('Resumen', 'Summary') : l(...VISUAL_CATEGORY_LABEL[view]);
+}
 
 // Se ejecuta en la página inspeccionada (mundo aislado). Debe ser
 // autocontenida: sin imports ni referencias externas para que
@@ -398,7 +412,7 @@ export function VisualA11yTool() {
   const [highlighting, setHighlighting] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
   const [scrollOnHighlight, setScrollOnHighlight] = useState(true);
-  const [view, setView] = useState<VisualView>('Resumen');
+  const [view, setView] = useState<VisualView>('summary');
   const [onlyIssues, setOnlyIssues] = useState(false);
 
   const findings = useMemo(() => (data ? sortVisualFindings(auditVisualSnapshot(data)) : []), [data]);
@@ -414,7 +428,7 @@ export function VisualA11yTool() {
     [data],
   );
   const visibleFindings = findings
-    .filter((item) => view === 'Resumen' || item.category === view)
+    .filter((item) => view === 'summary' || item.category === view)
     .filter((item) => !onlyIssues || item.severity === 'error' || item.severity === 'warning');
 
   const inspect = async () => {
@@ -435,7 +449,7 @@ export function VisualA11yTool() {
         throw new Error(l('La página no expuso contenido visible para auditar.', 'The page exposed no visible content to audit.'));
       }
       setData(snapshot);
-      setView('Resumen');
+      setView('summary');
       setOnlyIssues(false);
     } catch (reason) {
       setData(null);
@@ -548,7 +562,7 @@ export function VisualA11yTool() {
             key={item}
             onClick={() => setView(item)}
             className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}
-          >{item}</button>)}
+          >{visualViewLabel(item, l)}</button>)}
         </nav>
         <label className="flex shrink-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <input type="checkbox" className="accent-brand-600" checked={onlyIssues} onChange={(event) => setOnlyIssues(event.target.checked)}/>
@@ -558,11 +572,11 @@ export function VisualA11yTool() {
 
       <section className="space-y-3" aria-label={l('Hallazgos visuales', 'Visual findings')}>
         {visibleFindings.length
-          ? visibleFindings.map((item) => <FindingCard key={item.id} finding={item}/>)
+          ? visibleFindings.map((item) => <FindingCard key={item.id} finding={item} l={l}/>)
           : <p className="card p-4 text-sm text-slate-400">{l('Sin hallazgos para este filtro.', 'No findings for this filter.')}</p>}
       </section>
 
-      {view === 'Resumen' && <>
+      {view === 'summary' && <>
         <section className="card p-4">
           <h2 className="mb-3 flex items-center gap-2 font-bold"><Contrast size={16} className="text-slate-400"/>{l('Peor contraste', 'Worst contrast')}</h2>
           {worstTexts.length
@@ -627,8 +641,7 @@ function statusCount(label: string, findings: VisualFinding[], severity: VisualF
   return <div className="card p-3 text-center"><strong className={`text-2xl ${tone}`}>{value}</strong><p className="text-xs text-slate-500">{label}</p></div>;
 }
 
-function FindingCard({ finding }: { finding: VisualFinding }) {
-  const l = useLocalized();
+function FindingCard({ finding, l }: { finding: VisualFinding; l: LocalizeFn }) {
   const Icon = finding.severity === 'passed' ? CheckCircle2 : finding.severity === 'warning' ? AlertTriangle : finding.severity === 'info' ? Info : XCircle;
   const tone = finding.severity === 'passed'
     ? 'border-emerald-200/80 text-emerald-600 dark:border-emerald-500/20'
@@ -644,7 +657,7 @@ function FindingCard({ finding }: { finding: VisualFinding }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-slate-900 dark:text-white">{finding.title}</h3>
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500 dark:bg-white/10">
-            {finding.category}{finding.weight > 0 ? ` · peso ${finding.weight}` : ''}
+            {l(...VISUAL_CATEGORY_LABEL[finding.category])}{finding.weight > 0 ? ` · ${l('peso', 'weight')} ${finding.weight}` : ''}
           </span>
         </div>
         <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">{finding.detail}</p>

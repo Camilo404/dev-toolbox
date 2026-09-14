@@ -10,7 +10,21 @@ import { buildAuditFilename } from '@/shared/socialMeta';
 import type { InspectCategory, InspectProbe, PageFinding, PageInspection } from '@/shared/types';
 import { CopyButton, ErrorMessage, ToolHeader } from '@/shared/ui';
 
-type InspectView = 'Resumen' | InspectCategory;
+type InspectView = 'summary' | InspectCategory;
+
+const VIEWS: InspectView[] = ['summary', 'performance', 'accessibility', 'security', 'quality', 'stack'];
+
+const CATEGORY_LABEL: Record<InspectCategory, readonly [string, string]> = {
+  performance: ['Rendimiento', 'Performance'],
+  accessibility: ['Accesibilidad', 'Accessibility'],
+  security: ['Seguridad', 'Security'],
+  quality: ['Calidad', 'Quality'],
+  stack: ['Stack', 'Stack'],
+};
+
+function viewLabel(view: InspectView, l: LocalizeFn): string {
+  return view === 'summary' ? l('Resumen', 'Summary') : l(...CATEGORY_LABEL[view]);
+}
 
 const emptyProbe: InspectProbe = {
   fetched: false,
@@ -439,18 +453,10 @@ function maskRecord(raw: Record<string, string> | undefined): Record<string, str
 
 export function InspectorTool() {
   const l = useLocalized();
-  const VIEWS: InspectView[] = useMemo(() => [
-    l('Resumen', 'Summary') as InspectView,
-    'Rendimiento' as InspectCategory,
-    'Accesibilidad' as InspectCategory,
-    'Seguridad' as InspectCategory,
-    'Calidad' as InspectCategory,
-    'Stack' as InspectCategory,
-  ], [l]);
   const [data, setData] = useState<PageInspection | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [view, setView] = useState<string>(() => l('Resumen', 'Summary'));
+  const [view, setView] = useState<InspectView>('summary');
   const [onlyIssues, setOnlyIssues] = useState(false);
 
   const findings = useMemo(() => (data ? sortFindings(auditPage(data)) : []), [data]);
@@ -459,7 +465,7 @@ export function InspectorTool() {
   const markdown = useMemo(() => (data ? buildMarkdown(data, findings, score, l) : ''), [data, findings, score, l]);
   const jsonExport = useMemo(() => (data ? JSON.stringify(data, null, 2) : ''), [data]);
   const visibleFindings = findings
-    .filter((finding) => view === 'Resumen' || view === 'Summary' || finding.category === view)
+    .filter((finding) => view === 'summary' || finding.category === view)
     .filter((finding) => !onlyIssues || finding.status === 'error' || finding.status === 'warning');
 
   const inspect = async () => {
@@ -491,7 +497,7 @@ export function InspectorTool() {
       } catch { /* el sondeo de red es opcional */ }
 
       setData({ ...pageData, localStorage: maskRecord(pageData.localStorage), sessionStorage: maskRecord(pageData.sessionStorage), probe: probe ?? emptyProbe });
-      setView(l('Resumen', 'Summary'));
+      setView('summary');
       setOnlyIssues(false);
     } catch (reason) {
       setData(null);
@@ -535,10 +541,10 @@ export function InspectorTool() {
       </section>
 
       <div className="grid grid-cols-3 gap-3">{statusCount(l('Errores', 'Errors'), findings, 'error')}{statusCount(l('Advertencias', 'Warnings'), findings, 'warning')}{statusCount(l('Aprobados', 'Passed'), findings, 'passed')}</div>
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">{categoryScores.map((entry) => <CategoryScore key={entry.category} entry={entry}/>)}</section>
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">{categoryScores.map((entry) => <CategoryScore key={entry.category} entry={entry} l={l}/>)}</section>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label={l('Secciones', 'Sections')} className="flex gap-1.5 overflow-x-auto pb-1">{VIEWS.map((item) => <button key={item} onClick={() => setView(item)} className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item}</button>)}</nav>
+        <nav aria-label={l('Secciones', 'Sections')} className="flex gap-1.5 overflow-x-auto pb-1">{VIEWS.map((item) => <button key={item} onClick={() => setView(item)} className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === item ? 'bg-brand-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{viewLabel(item, l)}</button>)}</nav>
         <label className="flex shrink-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><input type="checkbox" className="accent-brand-600" checked={onlyIssues} onChange={(event) => setOnlyIssues(event.target.checked)}/>{l('Solo problemas', 'Issues only')}</label>
       </div>
 
@@ -546,7 +552,7 @@ export function InspectorTool() {
         {visibleFindings.length ? visibleFindings.map((finding) => <FindingCard finding={finding} key={finding.id} l={l}/>) : <p className="card p-4 text-sm text-slate-400">{l('Sin hallazgos para este filtro.', 'No findings for this filter.')}</p>}
       </section>
 
-      {(view === 'Resumen' || view === 'Summary') && <>
+      {view === 'summary' && <>
         <RawMetrics data={data} l={l}/>
         <PerfBreakdown data={data} l={l}/>
         <TechPanel data={data} l={l}/>
@@ -564,9 +570,9 @@ function Score({ value }: { value: number }) {
   return <div className={`grid size-20 shrink-0 place-items-center rounded-full border-4 ${tone}`}><div className="text-center"><strong className="block font-mono text-2xl leading-none">{value}</strong><span className="text-[10px] font-medium uppercase tracking-wide">de 100</span></div></div>;
 }
 
-function CategoryScore({ entry }: { entry: { category: InspectCategory; score: number; count: number } }) {
+function CategoryScore({ entry, l }: { entry: { category: InspectCategory; score: number; count: number }; l: LocalizeFn }) {
   const tone = entry.score >= 85 ? 'text-emerald-600' : entry.score >= 60 ? 'text-amber-600' : 'text-red-600';
-  return <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/60"><span className="text-xs text-slate-500">{entry.category}</span><p className={`mt-1 font-mono text-lg font-bold ${tone}`}>{entry.count ? entry.score : '—'}</p></div>;
+  return <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/60"><span className="text-xs text-slate-500">{l(...CATEGORY_LABEL[entry.category])}</span><p className={`mt-1 font-mono text-lg font-bold ${tone}`}>{entry.count ? entry.score : '—'}</p></div>;
 }
 
 function statusCount(label: string, findings: PageFinding[], status: PageFinding['status']) {
