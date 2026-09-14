@@ -71,7 +71,7 @@ export interface VisualSnapshot {
   sampleCoverage?: SampleCoverage;
 }
 
-export type VisualCategory = 'Contraste' | 'Táctil' | 'Foco' | 'Movimiento' | 'Viewport';
+export type VisualCategory = 'contrast' | 'touch' | 'focus' | 'motion' | 'viewport';
 export type VisualSeverity = 'error' | 'warning' | 'passed' | 'info';
 
 export interface VisualFinding {
@@ -550,7 +550,7 @@ export function auditTextContrast(texts: VisualTextSample[]): VisualFinding {
   if (!results.length) {
     if (unmeasurable) {
       return finding(
-        'visual-contrast', 'Contraste', 'info',
+        'visual-contrast', 'contrast', 'info',
         'Contraste de texto',
         `Solo hay ${unmeasurable} muestra(s) con fondo no medible (gradiente, imagen o color-mix). No se puede calcular el ratio automáticamente.${unmeasurableSuffix}`,
         'Verifica el contraste manualmente con un cuentagotas sobre el fondo real o simplifica el fondo a un color sólido.',
@@ -559,7 +559,7 @@ export function auditTextContrast(texts: VisualTextSample[]): VisualFinding {
       );
     }
     return finding(
-      'visual-contrast', 'Contraste', 'info',
+      'visual-contrast', 'contrast', 'info',
       'Contraste de texto',
       'No se encontraron muestras de texto visibles para medir.',
       'El análisis necesita texto renderizado con color y fondo computados.',
@@ -572,7 +572,7 @@ export function auditTextContrast(texts: VisualTextSample[]): VisualFinding {
     const aaaFailures = results.filter((result) => gradeTextContrast(result.ratio, result.large) === 'warning').length;
     if (!aaaFailures) {
       return finding(
-        'visual-contrast', 'Contraste', 'passed',
+        'visual-contrast', 'contrast', 'passed',
         'Contraste de texto',
         `${results.length} muestras cumplen WCAG AA (peor ratio ${worst}:1).${unmeasurableSuffix}`,
         'Mantén estos ratios al cambiar la paleta o el modo oscuro.',
@@ -581,7 +581,7 @@ export function auditTextContrast(texts: VisualTextSample[]): VisualFinding {
       );
     }
     return finding(
-      'visual-contrast', 'Contraste', 'warning',
+      'visual-contrast', 'contrast', 'warning',
       'Contraste de texto',
       `${results.length} muestras cumplen AA, pero ${aaaFailures} no llegan a AAA (peor ${worst}:1).${unmeasurableSuffix}`,
       'Para texto crítico apunta a 7:1 (4,5:1 en texto grande). Aumenta el peso o aclara/oscurece el fondo.',
@@ -591,7 +591,7 @@ export function auditTextContrast(texts: VisualTextSample[]): VisualFinding {
   }
   const examples = failures.slice(0, 3).map((item) => `${item.ratio}:1 (mín. ${item.required}:1)`).join(' · ');
   return finding(
-    'visual-contrast', 'Contraste', 'error',
+    'visual-contrast', 'contrast', 'error',
     'Contraste de texto',
     `${failures.length} de ${results.length} muestras no cumplen AA (peor ${worst}:1). Ej.: ${examples}.${unmeasurableSuffix}`,
     'Sube el contraste a ≥ 4,5:1 (≥ 3:1 en texto grande): aclara el texto sobre fondos oscuros u oscurece sobre fondos claros.',
@@ -604,7 +604,7 @@ export function auditTouchTargets(targets: VisualTarget[]): VisualFinding {
   const list = Array.isArray(targets) ? targets : [];
   if (!list.length) {
     return finding(
-      'visual-targets', 'Táctil', 'info',
+      'visual-targets', 'touch', 'info',
       'Tamaño táctil',
       'No se encontraron controles interactivos visibles para medir.',
       'El análisis necesita botones, enlaces o campos renderizados.',
@@ -621,7 +621,7 @@ export function auditTouchTargets(targets: VisualTarget[]): VisualFinding {
     const smallest = tooSmall.reduce((min, target) => Math.min(min, target.width, target.height), Number.POSITIVE_INFINITY);
     const shown = Number.isFinite(smallest) ? `${Math.round(smallest)}px` : '—';
     return finding(
-      'visual-targets', 'Táctil', 'error',
+      'visual-targets', 'touch', 'error',
       'Tamaño táctil',
       `${tooSmall.length} de ${list.length} controles miden menos de ${MIN_TARGET_AA}×${MIN_TARGET_AA}px (mínimo ${shown}).`,
       `Amplía el área de toque a ≥ ${MIN_TARGET_AA}px (ideal ≥ ${ENHANCED_TARGET}px) con padding en lugar de solo font-size. Excepciones WCAG 2.2: controles en línea dentro del texto, tamaño fijado por el agente de usuario o esenciales para la información mostrada.`,
@@ -631,7 +631,7 @@ export function auditTouchTargets(targets: VisualTarget[]): VisualFinding {
   }
   if (belowEnhanced.length) {
     return finding(
-      'visual-targets', 'Táctil', 'warning',
+      'visual-targets', 'touch', 'warning',
       'Tamaño táctil',
       `${belowEnhanced.length} de ${list.length} controles cumplen el mínimo de ${MIN_TARGET_AA}px pero no llegan a ${ENHANCED_TARGET}px.`,
       `Si el diseño lo permite, lleva los controles principales a ${ENHANCED_TARGET}×${ENHANCED_TARGET}px y separa objetivos cercanos ≥ 8px. Excepciones WCAG 2.2: en línea, agente de usuario o esencial.`,
@@ -640,7 +640,7 @@ export function auditTouchTargets(targets: VisualTarget[]): VisualFinding {
     );
   }
   return finding(
-    'visual-targets', 'Táctil', 'passed',
+    'visual-targets', 'touch', 'passed',
     'Tamaño táctil',
     `${list.length} controles miden ≥ ${ENHANCED_TARGET}×${ENHANCED_TARGET}px.`,
     'Verifica también el espaciado en pantallas densas y con zoom al 200%.',
@@ -654,7 +654,7 @@ export function auditFocusVisibility(focus: VisualFocusSample[], focusRuleCount:
   const rules = Number.isFinite(focusRuleCount) && focusRuleCount > 0 ? Math.floor(focusRuleCount) : 0;
   if (!list.length) {
     return finding(
-      'visual-focus', 'Foco', 'info',
+      'visual-focus', 'focus', 'info',
       'Visibilidad del foco',
       'No se encontraron controles enfocables para revisar.',
       'El análisis necesita elementos con tabindex, enlaces o botones.',
@@ -664,7 +664,7 @@ export function auditFocusVisibility(focus: VisualFocusSample[], focusRuleCount:
   const withoutRing = list.filter((sample) => sample.outlineNone).length;
   if (!rules && withoutRing > 0) {
     return finding(
-      'visual-focus', 'Foco', 'error',
+      'visual-focus', 'focus', 'error',
       'Visibilidad del foco',
       `${withoutRing} de ${list.length} controles usan outline:none y no se detectaron reglas :focus visibles.`,
       'No elimines el outline sin alternativa: usa :focus-visible con un anillo de ≥ 2px y contraste ≥ 3:1.',
@@ -674,7 +674,7 @@ export function auditFocusVisibility(focus: VisualFocusSample[], focusRuleCount:
   }
   if (!rules) {
     return finding(
-      'visual-focus', 'Foco', 'warning',
+      'visual-focus', 'focus', 'warning',
       'Visibilidad del foco',
       `No se detectaron reglas :focus/:focus-visible en ${list.length} controles revisados.`,
       'Añade un estilo de foco consistente (:focus-visible con outline o box-shadow) y pruébalo solo con teclado.',
@@ -684,7 +684,7 @@ export function auditFocusVisibility(focus: VisualFocusSample[], focusRuleCount:
   }
   if (withoutRing > 0) {
     return finding(
-      'visual-focus', 'Foco', 'warning',
+      'visual-focus', 'focus', 'warning',
       'Visibilidad del foco',
       `${withoutRing} de ${list.length} controles usan outline:none, pero hay ${rules} reglas :focus que pueden compensarlo.`,
       'Verifica que cada outline:none tenga un reemplazo visible (box-shadow, borde o fondo) con contraste suficiente.',
@@ -693,7 +693,7 @@ export function auditFocusVisibility(focus: VisualFocusSample[], focusRuleCount:
     );
   }
   return finding(
-    'visual-focus', 'Foco', 'passed',
+    'visual-focus', 'focus', 'passed',
     'Visibilidad del foco',
     `${list.length} controles conservan indicador de foco y hay ${rules} reglas :focus.`,
     'Confirma el anillo con teclado (Tab/Shift+Tab) y en modo de alto contraste.',
@@ -706,7 +706,7 @@ export function auditMotion(motion: VisualMotion): VisualFinding {
   const total = safe.animatedCount + safe.transitionCount;
   if (!total) {
     return finding(
-      'visual-motion', 'Movimiento', 'passed',
+      'visual-motion', 'motion', 'passed',
       'Movimiento y animación',
       'No se detectaron animaciones ni transiciones en la muestra.',
       'Si añades movimiento, respeta prefers-reduced-motion.',
@@ -715,7 +715,7 @@ export function auditMotion(motion: VisualMotion): VisualFinding {
   }
   if (safe.hasReducedMotionRule) {
     return finding(
-      'visual-motion', 'Movimiento', 'passed',
+      'visual-motion', 'motion', 'passed',
       'Movimiento y animación',
       `${total} efectos con alternativa para movimiento reducido.`,
       'Mantén la alternativa: desactiva parallax y autoplay ante prefers-reduced-motion.',
@@ -723,7 +723,7 @@ export function auditMotion(motion: VisualMotion): VisualFinding {
     );
   }
   return finding(
-    'visual-motion', 'Movimiento', 'warning',
+    'visual-motion', 'motion', 'warning',
     'Movimiento y animación',
     `${total} animaciones/transiciones sin regla prefers-reduced-motion detectada.`,
     'Envuelve el movimiento en @media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } } y evita autoplay.',
@@ -735,7 +735,7 @@ export function auditMotion(motion: VisualMotion): VisualFinding {
 export function auditViewportZoom(blocksZoom: boolean): VisualFinding {
   if (blocksZoom === true) {
     return finding(
-      'visual-viewport', 'Viewport', 'warning',
+      'visual-viewport', 'viewport', 'warning',
       'Zoom del usuario',
       'El viewport bloquea el zoom (user-scalable=no o maximum-scale=1).',
       'Permite el zoom: usa width=device-width, initial-scale=1 sin limitar la escala máxima.',
@@ -744,7 +744,7 @@ export function auditViewportZoom(blocksZoom: boolean): VisualFinding {
     );
   }
   return finding(
-    'visual-viewport', 'Viewport', 'passed',
+    'visual-viewport', 'viewport', 'passed',
     'Zoom del usuario',
     'El viewport permite hacer zoom hasta el 200% o más.',
     'Comprueba que el layout no rompa al 200% y que no aparezca scroll horizontal.',
